@@ -16,7 +16,7 @@ import { Button } from "@workspace/ui/components/button";
 import { Input } from "@workspace/ui/components/input";
 import { Label } from "@workspace/ui/components/label";
 import { Separator } from "@workspace/ui/components/separator";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { AuthSplitLayout } from "@/components/auth/auth-split-layout";
 import { SalesFooterLinks, SalesPanel } from "@/components/auth/sales-panel";
 import FullPageCard from "@/components/full-page-card";
@@ -40,14 +40,40 @@ export const Route = createFileRoute("/auth/register")({
 	component: RegisterPage,
 });
 
+// function RegisterPage() {
+// 	const search = Route.useSearch();
+// 	const { returnTo } = search;
+// 	const context = useRouteContext({ strict: false }) as { clientConfig?: ClientConfig };
+// 	const canRegister = context.clientConfig?.canRegister ?? false;
+
+// 	if (!canRegister) {
+// 		window.location.href = "/auth/login";
+// 		return null;
+// 	}
+
+// 	return (
+// 		<RegisterForm
+// 			returnTo={returnTo}
+// 			attribution={attributionParams(search)}
+// 			isCloud={context.clientConfig?.mode === "cloud"}
+// 			hasUsers={context.clientConfig?.hasUsers ?? false}
+// 		/>
+// 	);
+// }
+
 function RegisterPage() {
 	const search = Route.useSearch();
 	const { returnTo } = search;
 	const context = useRouteContext({ strict: false }) as { clientConfig?: ClientConfig };
 	const canRegister = context.clientConfig?.canRegister ?? false;
 
+	useEffect(() => {
+		if (!canRegister) {
+			window.location.replace("/auth/login");
+		}
+	}, [canRegister]);
+
 	if (!canRegister) {
-		window.location.href = "/auth/login";
 		return null;
 	}
 

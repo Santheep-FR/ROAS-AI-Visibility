@@ -18,6 +18,10 @@ export default defineConfig({
 	define: {
 		__APP_VERSION__: JSON.stringify(pkg.version),
 	},
+	optimizeDeps: {
+		// Server-only package. Exclude it from Vite's browser dependency pre-bundling.
+		exclude: ["linkedom"],
+	},
 	resolve: {
 		tsconfigPaths: true,
 		alias: {
