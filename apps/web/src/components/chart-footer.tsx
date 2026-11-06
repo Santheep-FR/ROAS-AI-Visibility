@@ -6,6 +6,7 @@ import { CardFooter } from "@workspace/ui/components/card";
 import { Separator } from "@workspace/ui/components/separator";
 import { Download } from "lucide-react";
 import { useCallback } from "react";
+import { useDashboardCountry } from "@/hooks/use-list-filters";
 import { isLookbackPeriod, type LookbackPeriod } from "@/lib/lookback";
 import { getPromptWebQueryFn } from "@/server/prompts";
 import { HistoryButton } from "./history-button";
@@ -81,6 +82,7 @@ export function ChartActionsFooter({
 	const { parentName, optimizationUrlTemplate } = context.clientConfig?.branding ?? {};
 	const OptimizeButton = getOptimizeButtonForMode(mode);
 
+	const { country, market } = useDashboardCountry();
 	const fetchWebQuery = useCallback(
 		async (pId: string, lb: string, model?: string) => {
 			if (!brandId) throw new Error("No brand ID");
@@ -90,11 +92,13 @@ export function ChartActionsFooter({
 					promptId: pId,
 					lookback: isLookbackPeriod(lb) ? lb : undefined,
 					model,
+					country,
+					market,
 					timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
 				},
 			});
 		},
-		[brandId],
+		[brandId, country, market],
 	);
 
 	if (!isSinglePrompt) {

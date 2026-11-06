@@ -19,6 +19,7 @@ import {
 	rollupDirty,
 	rollupPromptRuns,
 	rollupSentimentQuotes,
+	rollupWebQueries,
 	runExtractions,
 	runMentions,
 } from "../db/schema";
@@ -319,6 +320,7 @@ describe("rollups against postgres", () => {
 				model: r.model,
 				provider: r.provider,
 				webSearchEnabled: r.webSearchEnabled,
+				country: r.country,
 				runs: r.runs,
 				brandMentionedRuns: r.brandMentionedRuns,
 				competitorRuns: r.competitorRuns,
@@ -332,6 +334,7 @@ describe("rollups against postgres", () => {
 				model: "gpt-5",
 				provider: "",
 				webSearchEnabled: false,
+				country: null,
 				runs: 2,
 				brandMentionedRuns: 1,
 				competitorRuns: 1,
@@ -344,6 +347,7 @@ describe("rollups against postgres", () => {
 				model: "gpt-5",
 				provider: "",
 				webSearchEnabled: false,
+				country: null,
 				runs: 1,
 				brandMentionedRuns: 1,
 				competitorRuns: 1,
@@ -356,6 +360,7 @@ describe("rollups against postgres", () => {
 				model: "gpt-5",
 				provider: "openai-api",
 				webSearchEnabled: true,
+				country: null,
 				runs: 1,
 				brandMentionedRuns: 1,
 				competitorRuns: 1,
@@ -368,6 +373,7 @@ describe("rollups against postgres", () => {
 				model: "claude-sonnet-4-5",
 				provider: "",
 				webSearchEnabled: false,
+				country: null,
 				runs: 1,
 				brandMentionedRuns: 0,
 				competitorRuns: 1,
@@ -378,6 +384,114 @@ describe("rollups against postgres", () => {
 		const first = rows[0];
 		expect(first.firstRunAt.toISOString()).toBe("2026-01-15T10:02:00.000Z");
 		expect(first.lastRunAt.toISOString()).toBe("2026-01-15T10:08:00.000Z");
+	});
+
+	it("keeps unscoped history and each country in separate rollups", async () => {
+		const probe = "country-probe";
+		const pageUrl = "https://country.example/page";
+		const runs = [
+			{ id: "bbbbbbbb-0000-4000-8000-000000000071", country: null },
+			{ id: "bbbbbbbb-0000-4000-8000-000000000072", country: "US" },
+			{ id: "bbbbbbbb-0000-4000-8000-000000000073", country: "GB" },
+			{ id: "bbbbbbbb-0000-4000-8000-000000000074", country: "AU" },
+		] as const;
+		await insertRuns(
+			db,
+			runs.map((run) => ({
+				id: run.id,
+				promptId: PROMPT_1,
+				brandId: BRAND_ID,
+				model: probe,
+				provider: "brightdata",
+				version: "1",
+				webSearchEnabled: true,
+				country: run.country,
+				rawOutput: { text: "seed" },
+				webQueries: ["country probe query"],
+				textContent: "Acme leads.",
+				createdAt: new Date("2026-01-15T10:04:00.000Z"),
+				mentions: {
+					brandMentioned: true,
+					competitorsMentioned: ["Initech"],
+					assessments: {
+						brand: {
+							mentioned: true,
+							probability: 0.9,
+							sentiment: "positive" as const,
+							sentimentProbabilities: { positive: 0.8 },
+							passage: { start: 0, end: 4 },
+						},
+						competitors: {
+							Initech: { mentioned: true, probability: 0.7, sentiment: "neutral" as const, position: 2 },
+						},
+						judged: { brand: "acme", competitors: { Initech: "initech" } },
+					},
+					stamp: null,
+				},
+			})),
+		);
+		await db.insert(citations).values(
+			runs.map((run) => ({
+				promptRunId: run.id,
+				promptId: PROMPT_1,
+				brandId: BRAND_ID,
+				model: probe,
+				url: pageUrl,
+				domain: "country.example",
+				title: "Country page",
+				citationIndex: 0,
+				createdAt: new Date("2026-01-15T10:04:00.000Z"),
+			})),
+		);
+		await resolveUnpagedCitations(db);
+		await db.delete(rollupDirty);
+
+		const probeRuns = async () =>
+			(await runRollupRows(db)).filter((row) => row.model === probe).map((row) => row.country);
+		await rebuildRange(db, BRAND_ID, B0, B1);
+		expect((await probeRuns()).sort()).toEqual([null, "AU", "GB", "US"].sort());
+		expect((await probeRuns()).filter((country) => country === null)).toHaveLength(1);
+
+		const byCountry = async <T extends { country: string | null }>(rows: T[]) =>
+			Object.fromEntries(rows.map((row) => [row.country ?? "unscoped", row]));
+		const competitors = await byCountry(
+			(await competitorRows(db)).filter((row) => row.model === probe && row.competitorName === "Initech"),
+		);
+		const queries = await byCountry((await db.select().from(rollupWebQueries)).filter((row) => row.model === probe));
+		const quotes = await byCountry(
+			(await db.select().from(rollupSentimentQuotes)).filter((row) => row.model === probe),
+		);
+		const urls = await byCountry((await urlRows(db)).filter((row) => row.model === probe));
+		for (const country of ["unscoped", "US", "GB", "AU"]) {
+			expect(competitors[country]).toMatchObject({ runs: 1, neutralRuns: 1, positionSum: 2, positionedRuns: 1 });
+			expect(queries[country]).toMatchObject({ query: "country probe query", runs: 1, brandMentionedRuns: 1 });
+			expect(quotes[country]).toMatchObject({ sentiment: "positive" });
+			expect(urls[country]).toMatchObject({ domain: "country.example", citations: 1 });
+		}
+		expect(quotes.unscoped.runId).toBe(runs[0].id);
+		expect(quotes.US.runId).toBe(runs[1].id);
+		expect(quotes.GB.runId).toBe(runs[2].id);
+		expect(quotes.AU.runId).toBe(runs[3].id);
+		expect(new Set((await urlRows(db)).filter((row) => row.model === probe).map((row) => row.pageId)).size).toBe(1);
+
+		await rebuildRange(db, BRAND_ID, B0, B1);
+		expect(await probeRuns()).toHaveLength(4);
+		expect((await competitorRows(db)).filter((row) => row.model === probe)).toHaveLength(4);
+		expect((await db.select().from(rollupWebQueries)).filter((row) => row.model === probe)).toHaveLength(4);
+		expect((await db.select().from(rollupSentimentQuotes)).filter((row) => row.model === probe)).toHaveLength(4);
+		expect((await urlRows(db)).filter((row) => row.model === probe)).toHaveLength(4);
+
+		await db.update(runMentions).set({ brandMentioned: false }).where(eq(runMentions.runId, runs[1].id));
+		await rebuildRange(db, BRAND_ID, B0, B1);
+		const updated = await byCountry((await runRollupRows(db)).filter((row) => row.model === probe));
+		expect(updated.US).toMatchObject({ runs: 1, brandMentionedRuns: 0 });
+		expect(updated.GB).toMatchObject({ runs: 1, brandMentionedRuns: 1 });
+		expect(updated.AU).toMatchObject({ runs: 1, brandMentionedRuns: 1 });
+		expect(updated.unscoped).toMatchObject({ runs: 1, brandMentionedRuns: 1 });
+		const historical = (await runRollupRows(db)).find(
+			(row) => row.model === "gpt-5" && row.promptId === PROMPT_1 && row.bucket.getTime() === B0.getTime(),
+		);
+		expect(historical).toMatchObject({ country: null, runs: 2, brandMentionedRuns: 1 });
 	});
 
 	it("counts the judge's sentiment and position for runs that mention the brand", async () => {

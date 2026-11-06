@@ -117,22 +117,22 @@ test.describe("Local features", () => {
     await page.waitForURL(/\/app$/, { timeout: 30_000 });
   });
 
-  test("stock Elmo branding is used", async ({ page }) => {
+  test("product branding is used", async ({ page }) => {
     await page.goto(`${brandUrl()}`);
 
-    // The Elmo wordmark, not a whitelabel icon + name.
-    await expect(page.getByText("elmo", { exact: true }).first()).toBeVisible({ timeout: 30_000 });
-    // Self-hosters get the version and project links a whitelabel build hides.
-    await expect(page.locator('a[href="https://github.com/elmohq/elmo"]')).toBeVisible();
+    await expect(page.getByText("ROAS AI Visibility").first()).toBeVisible({ timeout: 30_000 });
+    await expect(page.locator('a[href="https://github.com/elmohq/elmo"]')).toHaveCount(0);
+    await expect(page.locator('a[href="https://www.elmohq.com/"]')).toHaveCount(0);
+    await expect(page.locator('a[href^="https://github.com/elmohq/elmo/releases/"]')).toHaveCount(0);
   });
 
-  test("the web manifest carries the Elmo icons", async ({ request }) => {
+  test("the web manifest carries the product icon", async ({ request }) => {
     const response = await request.get("/api/manifest");
     expect(response.status()).toBe(200);
 
     const manifest = (await response.json()) as { short_name: string; icons: { src: string }[] };
-    expect(manifest.short_name).toBe("Elmo");
-    expect(manifest.icons.some((icon) => icon.src.startsWith("/icons/elmo-icon"))).toBe(true);
+    expect(manifest.short_name).toBe("ROAS AI Visibility");
+    expect(manifest.icons.some((icon) => icon.src === "/icons/roas-icon.png")).toBe(true);
   });
 
   test("an installed app launches at the app root, not the manifest's own directory", async ({ request }) => {

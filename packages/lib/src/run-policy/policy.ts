@@ -19,7 +19,6 @@
 
 import type { Entitlements } from "@workspace/config/entitlements";
 import type { ModelConfig } from "@workspace/config/scrape-targets";
-import type { DeploymentMode } from "@workspace/config/types";
 import { getRunsPerPrompt } from "../constants";
 import { isGroundedApiTarget } from "../providers";
 import { selectTargetsForBrand } from "../providers/runner";
@@ -28,6 +27,11 @@ export interface TargetPlan {
 	config: ModelConfig;
 	intervalHours: number;
 	replication: number;
+	/**
+	 * ISO country this target is collected in. Null is the historical unscoped
+	 * run: one per platform, with no country stored.
+	 */
+	country?: string | null;
 }
 
 export function slowestIntervalHours(targets: readonly TargetPlan[]): number {
@@ -195,9 +199,40 @@ export function defaultPlatformPicks(entitlements: Entitlements, scrapeTargets: 
  * never-run. The one case that does re-fire once is an operator pointing a
  * model at a different provider — which is a different data source, so
  * restarting its cadence is the right answer.
+ *
+ * A country is part of the identity only when the brand named one. A null
+ * country stays on the unsuffixed key, so an unscoped history still meters
+ * the unscoped run. A US run cannot satisfy GB, and a null-country run is
+ * not a run in any particular country.
  */
-export function targetKey(config: Pick<ModelConfig, "model" | "provider" | "webSearch">): string {
-	return `${config.model}::${config.provider}::${config.webSearch ? "web" : "base"}`;
+export function targetKey(
+	config: Pick<ModelConfig, "model" | "provider" | "webSearch">,
+	country?: string | null,
+): string {
+	const base = `${config.model}::${config.provider}::${config.webSearch ? "web" : "base"}`;
+	const code = country?.trim().toUpperCase();
+	return code ? `${base}::${code}` : base;
+}
+
+/**
+ * One target per requested country, copying cadence and replication onto each.
+ * An empty list is the unscoped target: one run, country null, historical key.
+ * Repeated codes collapse, so the same platform and country are not queued twice.
+ */
+export function expandTargetsByCountry(
+	targets: readonly TargetPlan[],
+	countries: readonly string[] | null | undefined,
+): TargetPlan[] {
+	const codes: string[] = [];
+	const seen = new Set<string>();
+	for (const raw of countries ?? []) {
+		const code = raw.trim().toUpperCase();
+		if (!code || seen.has(code)) continue;
+		seen.add(code);
+		codes.push(code);
+	}
+	if (codes.length === 0) return targets.map((target) => ({ ...target, country: null }));
+	return targets.flatMap((target) => codes.map((country) => ({ ...target, country })));
 }
 
 export interface LastRunRow {
@@ -205,6 +240,8 @@ export interface LastRunRow {
 	/** Nullable on the column: a row without one predates target keying. */
 	provider: string | null;
 	webSearchEnabled: boolean;
+	/** Null is an unscoped run and meters only the unsuffixed target key. */
+	country?: string | null;
 	lastRunAt: Date | string;
 }
 
@@ -212,10 +249,10 @@ export function lastRunsByTargetKey(rows: readonly LastRunRow[]): Map<string, Da
 	const byKey = new Map<string, Date>();
 	for (const row of rows) {
 		if (!row.provider) continue;
-		byKey.set(
-			targetKey({ model: row.model, provider: row.provider, webSearch: row.webSearchEnabled }),
-			new Date(row.lastRunAt),
-		);
+		const key = targetKey({ model: row.model, provider: row.provider, webSearch: row.webSearchEnabled }, row.country);
+		const at = new Date(row.lastRunAt);
+		const existing = byKey.get(key);
+		if (!existing || at > existing) byKey.set(key, at);
 	}
 	return byKey;
 }
@@ -271,7 +308,7 @@ export function targetOverdueStatus(input: {
 }
 
 export function selectDueTargets(targets: TargetPlan[], lastRunAtByKey: Map<string, Date>, now: Date): TargetPlan[] {
-	return targets.filter((plan) => isTargetDue(plan, lastRunAtByKey.get(targetKey(plan.config)), now));
+	return targets.filter((plan) => isTargetDue(plan, lastRunAtByKey.get(targetKey(plan.config, plan.country)), now));
 }
 
 /**

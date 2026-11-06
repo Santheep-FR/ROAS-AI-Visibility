@@ -22,6 +22,7 @@ import {
 	getCompetitiveLandscape,
 } from "@/server/analytics-core";
 import { resolveBrandWindow } from "@/server/brand-window";
+import { resolveRequestedLocation } from "@/server/country-filter";
 
 export interface ShareOfVoiceEntry {
 	name: string;
@@ -46,6 +47,8 @@ export const getShareOfVoiceFn = createServerFn({ method: "GET" })
 			brandId: z.string(),
 			lookback: lookbackSchema.default("1m"),
 			model: z.string().optional(),
+			country: z.string().optional(),
+			market: z.string().optional(),
 			tags: z.string().optional(),
 			search: z.string().optional(),
 			timezone: z.string().default("UTC"),
@@ -54,11 +57,14 @@ export const getShareOfVoiceFn = createServerFn({ method: "GET" })
 	.handler(async ({ data }): Promise<ShareOfVoiceResponse> => {
 		await requireBrandSession(data.brandId);
 
-		const { timezone, fromDateStr, toDateStr } = await resolveBrandWindow(data.brandId, data.lookback, data.timezone);
+		const country = await resolveRequestedLocation(data.brandId, data);
+		const { timezone, fromDateStr, toDateStr } = await resolveBrandWindow(data.brandId, data.lookback, data.timezone, {
+			country,
+		});
 		const result = await getBrandShareOfVoice(
 			data.brandId,
 			{ from: fromDateStr, to: toDateStr, timezone },
-			{ model: data.model, tags: data.tags, search: data.search },
+			{ model: data.model, tags: data.tags, search: data.search, country },
 		);
 
 		return {
@@ -78,17 +84,22 @@ export const getCompetitiveLandscapeFn = createServerFn({ method: "GET" })
 			brandId: z.string(),
 			lookback: lookbackSchema.default("1m"),
 			model: z.string().optional(),
+			country: z.string().optional(),
+			market: z.string().optional(),
 			tags: z.string().optional(),
 			timezone: z.string().default("UTC"),
 		}),
 	)
 	.handler(async ({ data }): Promise<Landscape> => {
 		await requireBrandSession(data.brandId);
-		const { timezone, fromDateStr, toDateStr } = await resolveBrandWindow(data.brandId, data.lookback, data.timezone);
+		const country = await resolveRequestedLocation(data.brandId, data);
+		const { timezone, fromDateStr, toDateStr } = await resolveBrandWindow(data.brandId, data.lookback, data.timezone, {
+			country,
+		});
 		return getCompetitiveLandscape(
 			data.brandId,
 			{ from: fromDateStr, to: toDateStr, timezone },
-			{ model: data.model, tags: data.tags },
+			{ model: data.model, tags: data.tags, country },
 		);
 	});
 
@@ -98,16 +109,21 @@ export const getBrandSentimentFn = createServerFn({ method: "GET" })
 			brandId: z.string(),
 			lookback: lookbackSchema.default("1m"),
 			model: z.string().optional(),
+			country: z.string().optional(),
+			market: z.string().optional(),
 			tags: z.string().optional(),
 			timezone: z.string().default("UTC"),
 		}),
 	)
 	.handler(async ({ data }): Promise<BrandSentiment> => {
 		await requireBrandSession(data.brandId);
-		const { timezone, fromDateStr, toDateStr } = await resolveBrandWindow(data.brandId, data.lookback, data.timezone);
+		const country = await resolveRequestedLocation(data.brandId, data);
+		const { timezone, fromDateStr, toDateStr } = await resolveBrandWindow(data.brandId, data.lookback, data.timezone, {
+			country,
+		});
 		return getBrandSentiment(
 			data.brandId,
 			{ from: fromDateStr, to: toDateStr, timezone },
-			{ model: data.model, tags: data.tags },
+			{ model: data.model, tags: data.tags, country },
 		);
 	});

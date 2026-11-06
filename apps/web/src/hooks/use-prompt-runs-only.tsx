@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { useDashboardCountry } from "@/hooks/use-list-filters";
 import type { LookbackPeriod } from "@/lib/lookback";
 import type { ResponseSort, SentimentFilter } from "@/lib/sentiment";
 import { getPromptRunsFn } from "@/server/prompts";
@@ -25,10 +26,11 @@ export function usePromptRunsOnly(promptId?: string, options?: Partial<PromptRun
 		sort: options?.sort ?? "newest",
 	};
 
+	const { country, market, ready } = useDashboardCountry();
 	const query = useQuery({
-		queryKey: promptRunsKeys.list(promptId || "", resolved),
-		queryFn: () => getPromptRunsFn({ data: { promptId: promptId!, ...resolved } }),
-		enabled: !!promptId,
+		queryKey: [...promptRunsKeys.list(promptId || "", resolved), country, market],
+		queryFn: () => getPromptRunsFn({ data: { promptId: promptId!, ...resolved, country, market } }),
+		enabled: !!promptId && ready,
 		staleTime: 30_000,
 		refetchOnWindowFocus: true,
 		placeholderData: (prev) => prev,

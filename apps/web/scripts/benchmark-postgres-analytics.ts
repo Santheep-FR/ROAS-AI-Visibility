@@ -83,7 +83,7 @@ async function benchBrand(brandId: string, runCount: number, hasCitations: boole
 
 	console.log(`\n### Brand: ${brandId.slice(0, 8)}... (${runCount} runs, ${promptIds.length} prompts)\n`);
 
-	const scope = { brandId, from: fromDate, to: toDate, timezone: tz, promptIds };
+	const scope = { brandId, from: fromDate, to: toDate, timezone: tz, promptIds, country: null };
 	const promptScope = { ...scope, promptIds: [firstPromptId] };
 
 	const results: BenchResult[] = [];

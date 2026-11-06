@@ -4,13 +4,24 @@
  * it never has to be browser-safe.
  */
 import { createServerFn } from "@tanstack/react-start";
+import { marketById } from "@workspace/lib/markets";
 import { z } from "zod";
 import { requireBrandSession } from "@/lib/auth/helpers";
+import { resolveRequestedLocation } from "@/server/country-filter";
 import { type OpportunitiesResponse, resolveOpportunities } from "@/server/opportunities";
 
 export const getOpportunitiesFn = createServerFn({ method: "GET" })
-	.validator(z.object({ brandId: z.string(), timezone: z.string().default("UTC") }))
+	.validator(
+		z.object({
+			brandId: z.string(),
+			timezone: z.string().default("UTC"),
+			country: z.string().optional(),
+			market: z.string().optional(),
+		}),
+	)
 	.handler(async ({ data }): Promise<OpportunitiesResponse> => {
 		await requireBrandSession(data.brandId);
-		return await resolveOpportunities(data.brandId, data.timezone);
+		const location = await resolveRequestedLocation(data.brandId, data);
+		const market = Array.isArray(location) ? (marketById(data.market)?.id ?? null) : null;
+		return await resolveOpportunities(data.brandId, data.timezone, location, market);
 	});

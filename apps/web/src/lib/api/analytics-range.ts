@@ -4,7 +4,7 @@
  * shipped with, being a published contract.
  */
 import { bucketStart } from "@workspace/lib/rollups";
-import type { AnalyticsWindow } from "@/server/analytics-core";
+import type { AnalyticsFilters, AnalyticsWindow } from "@/server/analytics-core";
 import { ApiError } from "./handler";
 
 const BUCKET_ZONE = "UTC";
@@ -63,10 +63,12 @@ export function parseAnalyticsWindow(url: URL): AnalyticsWindow {
 
 export type { AnalyticsFilters } from "@/server/analytics-core";
 
-export function parseAnalyticsFilters(url: URL): { model?: string; tags?: string } {
+export function parseAnalyticsFilters(url: URL): AnalyticsFilters {
 	return {
 		model: url.searchParams.get("model") ?? undefined,
 		tags: url.searchParams.get("tags") ?? undefined,
+		country: url.searchParams.get("country") ?? undefined,
+		market: url.searchParams.get("market") ?? undefined,
 	};
 }
 

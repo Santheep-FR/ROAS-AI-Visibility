@@ -126,18 +126,34 @@ export function toBatchChartData(
 	const dayKey = (promptId: string, date: string) => `${promptId}|${date}`;
 	const countsByDay = new Map<string, Record<string, number>>();
 	for (const row of competitors) {
-		const key = dayKey(row.prompt_id, row.date);
+		const key = dayKey(row.prompt_id, String(row.date));
 		const counts = countsByDay.get(key) ?? {};
-		counts[row.competitor] = row.runs;
+		counts[row.competitor] = (counts[row.competitor] ?? 0) + row.runs;
 		countsByDay.set(key, counts);
 	}
-	return runs.map((row) => ({
-		prompt_id: row.prompt_id,
-		date: row.date,
-		total_runs: row.runs,
-		brand_mentioned_count: row.brand_mentioned_runs,
-		competitor_counts: countsByDay.get(dayKey(row.prompt_id, row.date)) ?? {},
-	}));
+	const merged = new Map<string, ProcessedBatchChartDataPoint>();
+	const order: string[] = [];
+	for (const row of runs) {
+		const key = dayKey(row.prompt_id, String(row.date));
+		const existing = merged.get(key);
+		if (existing) {
+			existing.total_runs += row.runs;
+			existing.brand_mentioned_count += row.brand_mentioned_runs;
+			continue;
+		}
+		order.push(key);
+		merged.set(key, {
+			prompt_id: row.prompt_id,
+			date: String(row.date),
+			total_runs: row.runs,
+			brand_mentioned_count: row.brand_mentioned_runs,
+			competitor_counts: countsByDay.get(key) ?? {},
+		});
+	}
+	return order.map(
+		(key) =>
+			merged.get(key) ?? { prompt_id: "", date: "", total_runs: 0, brand_mentioned_count: 0, competitor_counts: {} },
+	);
 }
 
 /**

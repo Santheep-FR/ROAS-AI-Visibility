@@ -21,6 +21,7 @@ import {
 } from "@/lib/citation-read";
 import { computeFanoutAnalysis, type FanoutAnalysis, type FanoutLimitOverrides } from "@/lib/fanout-analysis";
 import { buildLandscape, type Landscape } from "@/lib/landscape";
+import { locationSeriesKey } from "@/lib/location-series";
 import { assessedPassage } from "@/lib/passage";
 import { getSentimentQuotes, type SentimentQuoteRow } from "@/lib/postgres-read";
 import {
@@ -60,6 +61,7 @@ import {
 } from "@/lib/sentiment";
 import { shiftDateStr } from "@/lib/timezone-utils";
 import { computeShareOfVoice, shareOfVoiceLeaderboardLVCF, shareOfVoiceTimeSeriesLVCF } from "@/lib/visibility-stats";
+import { resolveRequestedLocation } from "@/server/country-filter";
 import { resolveFilteredPrompts } from "@/server/prompt-resolution";
 
 export interface AnalyticsWindow {
@@ -90,6 +92,10 @@ export interface AnalyticsFilters {
 	model?: string;
 	tags?: string;
 	search?: string;
+	/** A configured country, a market's countries, or null/absent for the unscoped group. */
+	country?: string | null | readonly string[];
+	/** Set with the raw request. Cleared once `country` has been resolved. */
+	market?: string | null;
 }
 
 interface VisibilityPoint {
@@ -111,7 +117,25 @@ function analyticsScope(
 	promptIds: string[],
 	filters: AnalyticsFilters,
 ): DailyScope {
-	return { brandId, from: window.from, to: window.to, timezone: window.timezone, promptIds, model: filters.model };
+	return {
+		brandId,
+		from: window.from,
+		to: window.to,
+		timezone: window.timezone,
+		promptIds,
+		model: filters.model,
+		country: filters.country ?? null,
+	};
+}
+
+async function scopedFilters(brandId: string, filters: AnalyticsFilters): Promise<AnalyticsFilters> {
+	if (Array.isArray(filters.country) || filters.country === null) return { ...filters, market: undefined };
+	const country = typeof filters.country === "string" ? filters.country : undefined;
+	return {
+		...filters,
+		country: await resolveRequestedLocation(brandId, { country, market: filters.market }),
+		market: undefined,
+	};
 }
 
 async function resolveScope(brandId: string, filters: AnalyticsFilters) {
@@ -134,6 +158,7 @@ export async function getBrandVisibility(
 	window: AnalyticsWindow,
 	filters: AnalyticsFilters = {},
 ): Promise<BrandVisibility> {
+	filters = await scopedFilters(brandId, filters);
 	const { promptIds, brandedPromptIds } = await resolveScope(brandId, filters);
 	if (promptIds.length === 0) {
 		return { currentVisibility: null, totalRuns: 0, totalPrompts: 0, totalCitations: 0, series: [] };
@@ -187,7 +212,7 @@ export interface BrandShareOfVoice {
 function shareSeries(perPromptDaily: PerPromptDailyRuns[], dateRange: string[]) {
 	return shareOfVoiceTimeSeriesLVCF(
 		perPromptDaily.map((row) => ({
-			promptId: row.prompt_id,
+			promptId: locationSeriesKey(row.prompt_id, row.country),
 			date: String(row.date),
 			brandMentions: row.brand_mentioned_runs,
 			competitorMentions: row.competitor_mentions,
@@ -201,6 +226,7 @@ export async function getBrandShareOfVoice(
 	window: AnalyticsWindow,
 	filters: AnalyticsFilters = {},
 ): Promise<BrandShareOfVoice> {
+	filters = await scopedFilters(brandId, filters);
 	const [brandRow, resolved] = await Promise.all([
 		db.select({ name: brands.name }).from(brands).where(eq(brands.id, brandId)).limit(1),
 		resolveScope(brandId, filters),
@@ -223,12 +249,12 @@ export async function getBrandShareOfVoice(
 
 	const standings = shareOfVoiceLeaderboardLVCF(
 		perPromptDaily.map((row) => ({
-			promptId: row.prompt_id,
+			promptId: locationSeriesKey(row.prompt_id, row.country),
 			date: String(row.date),
 			brand: row.brand_mentioned_runs,
 		})),
 		perPromptCompetitorDaily.map((row) => ({
-			promptId: row.prompt_id,
+			promptId: locationSeriesKey(row.prompt_id, row.country),
 			date: String(row.date),
 			competitor: row.competitor,
 			mentions: row.runs,
@@ -275,6 +301,7 @@ async function getBrandModelBreakdown(
 	window: AnalyticsWindow,
 	filters: AnalyticsFilters = {},
 ): Promise<ModelVisibility[]> {
+	filters = await scopedFilters(brandId, filters);
 	const { promptIds } = await resolveScope(brandId, filters);
 	if (promptIds.length === 0) return [];
 	const scope = analyticsScope(brandId, window, promptIds, filters);
@@ -319,6 +346,7 @@ export interface CitationListOptions {
 
 /** The window's scope and the equal-length one before it, as instants so it lands where the window begins. */
 async function citationWindows(brandId: string, window: AnalyticsWindow, filters: AnalyticsFilters) {
+	filters = await scopedFilters(brandId, filters);
 	const { promptIds } = await resolveScope(brandId, filters);
 	const scope = analyticsScope(brandId, window, promptIds, filters);
 	const { start, end } = windowInstants(window);
@@ -334,6 +362,7 @@ async function citationWindows(brandId: string, window: AnalyticsWindow, filters
 const EMPTY_CITATION_TOTALS = { citations: 0, uniqueDomains: 0, uniqueUrls: 0 };
 
 async function getBrandCitationTotals(brandId: string, window: AnalyticsWindow, filters: AnalyticsFilters) {
+	filters = await scopedFilters(brandId, filters);
 	const { promptIds } = await resolveScope(brandId, filters);
 	if (promptIds.length === 0) return EMPTY_CITATION_TOTALS;
 	return getCitationTotals(analyticsScope(brandId, window, promptIds, filters));
@@ -418,6 +447,7 @@ export async function getBrandFanoutQueries(
 	filters: AnalyticsFilters,
 	options: { search?: string; limit: number; offset: number },
 ) {
+	filters = await scopedFilters(brandId, filters);
 	const { promptIds } = await resolveScope(brandId, filters);
 	const scope = analyticsScope(brandId, window, promptIds, filters);
 	if (promptIds.length === 0) {
@@ -457,6 +487,7 @@ export async function getBrandQueryFanout(
 	filters: AnalyticsFilters = {},
 	options: { promptId?: string } = {},
 ): Promise<FanoutAnalysis & { brandName: string }> {
+	filters = await scopedFilters(brandId, filters);
 	const [brandRow, resolved] = await Promise.all([
 		db.select({ name: brands.name }).from(brands).where(eq(brands.id, brandId)).limit(1),
 		resolveScope(brandId, filters),
@@ -530,12 +561,13 @@ export async function getBrandPromptPerformance(
 	window: AnalyticsWindow,
 	filters: AnalyticsFilters = {},
 ): Promise<PromptPerformance[]> {
+	filters = await scopedFilters(brandId, filters);
 	const resolved = await resolveScope(brandId, filters);
 	if (resolved.promptIds.length === 0) return [];
 
 	const [runStats, firstEvaluated] = await Promise.all([
 		getPerPromptRunStats(analyticsScope(brandId, window, resolved.promptIds, filters)),
-		getPromptsFirstEvaluatedAt(brandId, resolved.promptIds),
+		getPromptsFirstEvaluatedAt(brandId, resolved.promptIds, filters.country ?? null),
 	]);
 
 	const statsById = new Map(runStats.map((row) => [row.prompt_id, row]));
@@ -569,6 +601,7 @@ export async function getBrandMentionQuality(
 	window: AnalyticsWindow,
 	filters: AnalyticsFilters = {},
 ): Promise<BrandMentionQuality> {
+	filters = await scopedFilters(brandId, filters);
 	const { promptIds } = await resolveScope(brandId, filters);
 	if (promptIds.length === 0) {
 		return { sentiment: { ...sentimentSummary(NO_ASSESSMENTS), series: [] }, position: { average: null, series: [] } };
@@ -627,6 +660,7 @@ export async function getCompetitiveLandscape(
 	window: AnalyticsWindow,
 	filters: AnalyticsFilters = {},
 ): Promise<Landscape> {
+	filters = await scopedFilters(brandId, filters);
 	const [brandRow, competitorRows, resolved] = await Promise.all([
 		db.select({ name: brands.name, website: brands.website }).from(brands).where(eq(brands.id, brandId)).limit(1),
 		db
@@ -685,6 +719,7 @@ export async function getBrandSentiment(
 	window: AnalyticsWindow,
 	filters: AnalyticsFilters = {},
 ): Promise<BrandSentiment> {
+	filters = await scopedFilters(brandId, filters);
 	const resolved = await resolveScope(brandId, filters);
 	const scope = analyticsScope(brandId, window, resolved.promptIds, filters);
 	const [perPrompt, quotes] = await Promise.all([

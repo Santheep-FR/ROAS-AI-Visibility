@@ -2,14 +2,15 @@
  * /api/manifest - Dynamic Web App Manifest
  *
  * Generates a manifest.json tailored to the current deployment mode:
- *   - Whitelabel: single 128×128 icon from the configured icon URL
- *   - Local/Demo (Elmo): static SVG icons committed to public/icons/
+ *   - Whitelabel: single icon from the configured icon URL
+ *   - Product default: the local ROAS mark
+ *   - Elmo wordmark deployments: static SVG icons committed to public/icons/
  *
  * Branding values (name, theme color, etc.) are read from server config
  * so they stay in sync with the rest of the app.
  */
 import { createFileRoute } from "@tanstack/react-router";
-import { DEFAULT_APP_ICON, ELMO_BACKGROUND_COLOR, ELMO_THEME_COLOR } from "@workspace/config/constants";
+import { DEFAULT_APP_ICON, ELMO_APP_ICON, ELMO_BACKGROUND_COLOR, ELMO_THEME_COLOR } from "@workspace/config/constants";
 import { getDeployment } from "@workspace/deployment";
 
 interface ManifestIcon {
@@ -22,11 +23,19 @@ interface ManifestIcon {
 function buildManifest(): object {
 	const deployment = getDeployment();
 	const { branding } = deployment;
-	const hasCustomIcon = branding.icon !== DEFAULT_APP_ICON;
+	const usesElmoMark = branding.icon === ELMO_APP_ICON;
 
 	let icons: ManifestIcon[];
 
-	if (hasCustomIcon) {
+	if (branding.icon === DEFAULT_APP_ICON) {
+		icons = [
+			{
+				src: DEFAULT_APP_ICON,
+				sizes: "800x800",
+				type: "image/png",
+			},
+		];
+	} else if (!usesElmoMark) {
 		icons = [
 			{
 				src: branding.icon,
@@ -74,11 +83,11 @@ function buildManifest(): object {
 		];
 	}
 
-	const themeColor = hasCustomIcon ? "#000000" : ELMO_THEME_COLOR;
+	const themeColor = usesElmoMark ? ELMO_THEME_COLOR : "#000000";
 
 	return {
 		short_name: branding.name,
-		name: `${branding.name} - AI Search Optimization`,
+		name: branding.name,
 		icons,
 		start_url: "/",
 		scope: "/",

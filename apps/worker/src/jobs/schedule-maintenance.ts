@@ -127,7 +127,11 @@ function resolveRunPlans(args: {
 				defaultDelayHours,
 				entitlements,
 				orgPrompts: args.promptsByOrg.get(brand.organizationId) ?? [],
-				brand: { enabledModels: brand.enabledModels, delayOverrideHours: brand.delayOverrideHours },
+				brand: {
+					enabledModels: brand.enabledModels,
+					delayOverrideHours: brand.delayOverrideHours,
+					targetCountries: brand.targetCountries,
+				},
 				prompts: brandPrompts,
 			});
 			for (const [promptId, plan] of plans) planByPromptId.set(promptId, plan);
@@ -151,11 +155,18 @@ async function loadLastRuns(plans: Map<string, PromptRunPlan>): Promise<Map<stri
 			model: promptRuns.model,
 			provider: promptRuns.provider,
 			webSearchEnabled: promptRuns.webSearchEnabled,
+			country: promptRuns.country,
 			lastRunAt: sql<Date>`MAX(${promptRuns.createdAt})`.as("last_run_at"),
 		})
 		.from(promptRuns)
 		.where(gt(promptRuns.createdAt, windowStart))
-		.groupBy(promptRuns.promptId, promptRuns.model, promptRuns.provider, promptRuns.webSearchEnabled);
+		.groupBy(
+			promptRuns.promptId,
+			promptRuns.model,
+			promptRuns.provider,
+			promptRuns.webSearchEnabled,
+			promptRuns.country,
+		);
 
 	const rowsByPrompt = new Map<string, LastRunRow[]>();
 	for (const run of rows) {

@@ -24,6 +24,8 @@ interface AuthSplitLayoutProps {
 	pitch: ReactNode;
 	/** Small print under the form. */
 	footer?: ReactNode;
+	/** Centers the logo, heading, and form as one group. Sign-in uses this. */
+	centered?: boolean;
 }
 
 const COLUMN = "flex items-center justify-center px-6 py-12 sm:px-10 lg:px-12";
@@ -35,29 +37,43 @@ const COLUMN = "flex items-center justify-center px-6 py-12 sm:px-10 lg:px-12";
  */
 const BAND = "flex w-full flex-col lg:min-h-[39rem]";
 
-export function AuthSplitLayout({ title, subtitle, children, pitch, footer }: AuthSplitLayoutProps) {
+export function AuthSplitLayout({ title, subtitle, children, pitch, footer, centered = false }: AuthSplitLayoutProps) {
+	const heading = (
+		<div className="w-full">
+			<h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
+			{subtitle && <p className="mt-2 text-sm text-muted-foreground">{subtitle}</p>}
+			<div className={centered ? "mt-6" : "mt-8"}>{children}</div>
+		</div>
+	);
+
 	return (
 		<div className="grid min-h-svh grid-cols-1 lg:grid-cols-2">
 			<div className={COLUMN}>
-				<div className={`${BAND} max-w-sm`}>
-					<Logo />
-					<div className="flex flex-1 items-center py-10">
-						<div className="w-full">
-							<h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
-							{subtitle && <p className="mt-2 text-sm text-muted-foreground">{subtitle}</p>}
-							<div className="mt-8">{children}</div>
-						</div>
+				{centered ? (
+					<div className="flex w-full max-w-sm flex-col gap-6">
+						<Logo />
+						{heading}
+						{footer}
 					</div>
-					{footer}
-				</div>
+				) : (
+					<div className={`${BAND} max-w-sm`}>
+						<Logo />
+						<div className="flex flex-1 items-center py-10">{heading}</div>
+						{footer}
+					</div>
+				)}
 			</div>
 
-			<aside className={`relative border-t bg-muted/40 lg:border-l lg:border-t-0 ${COLUMN}`}>
-				<div
-					aria-hidden="true"
-					className="pointer-events-none absolute inset-0 [background-image:linear-gradient(to_right,var(--color-border)_1px,transparent_1px),linear-gradient(to_bottom,var(--color-border)_1px,transparent_1px)] [background-size:48px_48px] opacity-40 [mask-image:linear-gradient(to_bottom,black,transparent_90%)]"
-				/>
-				<div className={`relative mx-auto ${BAND} max-w-lg`}>{pitch}</div>
+			<aside
+				className={`relative border-t lg:border-l lg:border-t-0 ${COLUMN} ${centered ? "bg-[#f0f2ef]" : "bg-muted/40"}`}
+			>
+				{!centered && (
+					<div
+						aria-hidden="true"
+						className="pointer-events-none absolute inset-0 [background-image:linear-gradient(to_right,var(--color-border)_1px,transparent_1px),linear-gradient(to_bottom,var(--color-border)_1px,transparent_1px)] [background-size:48px_48px] opacity-40 [mask-image:linear-gradient(to_bottom,black,transparent_90%)]"
+					/>
+				)}
+				<div className={`relative mx-auto w-full max-w-lg ${centered ? "" : BAND}`}>{pitch}</div>
 			</aside>
 		</div>
 	);

@@ -41,6 +41,7 @@ import { normalizeBrandUpdate } from "@/lib/brand-settings";
 import { validateWebsiteUrl } from "@/lib/brand-website";
 import type { TrackedTarget } from "@/lib/model-filter";
 import { INVALID_SLUG, TAKEN_SLUG } from "@/lib/slug-errors";
+import { normalizeTargetCountries } from "@/lib/target-countries";
 
 /**
  * What this brand's results can be broken down by: the standard platforms it
@@ -287,6 +288,8 @@ export const createBrandInOrgFn = createServerFn({ method: "POST" })
 			organizationId: z.string(),
 			/** Platform picks from the creation wizard; omitted → plan defaults. */
 			enabledModels: z.array(z.string().min(1)).max(50).optional(),
+			/** Omitted → the column default, an empty list, which stays unscoped. */
+			targetCountries: z.array(z.string()).optional(),
 		}),
 	)
 	.handler(async ({ data }) => {
@@ -314,6 +317,12 @@ export const createBrandInOrgFn = createServerFn({ method: "POST" })
 		const baseSlug = slugify(trimmedName, "brand");
 		const defaultDomains = getDefaultBrandDomains();
 		const enabledModels = await resolveCreateEnabledModels(orgId, data.enabledModels);
+		let targetCountries: string[] | undefined;
+		if (data.targetCountries !== undefined) {
+			const countries = normalizeTargetCountries(data.targetCountries);
+			if (!countries.ok) throw new Error(countries.error);
+			targetCountries = countries.countries;
+		}
 
 		return claimNewBrandSlug(() =>
 			db.transaction(async (tx) => {
@@ -329,6 +338,7 @@ export const createBrandInOrgFn = createServerFn({ method: "POST" })
 					enabled: true,
 					...(enabledModels && { enabledModels }),
 					...(defaultDomains.length > 0 && { additionalDomains: defaultDomains }),
+					...(targetCountries !== undefined && { targetCountries }),
 				});
 
 				return { brandId, brandSlug: slug };
@@ -348,6 +358,7 @@ export const updateBrandFn = createServerFn({ method: "POST" })
 			slug: z.string().trim().toLowerCase().max(MAX_SLUG_LENGTH).optional(),
 			additionalDomains: z.array(z.string()).optional(),
 			aliases: z.array(z.string()).optional(),
+			targetCountries: z.array(z.string()).optional(),
 		}),
 	)
 	.handler(async ({ data }) => {
@@ -361,6 +372,7 @@ export const updateBrandFn = createServerFn({ method: "POST" })
 			website: data.website,
 			additionalDomains: data.additionalDomains,
 			aliases: data.aliases,
+			targetCountries: data.targetCountries,
 		});
 		if (!normalized.ok) {
 			throw new Error(normalized.error);

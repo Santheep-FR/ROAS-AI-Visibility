@@ -222,6 +222,16 @@ export const Local: StoryObj = {
 		const canvas = within(canvasElement);
 		await expect(canvas.queryByText("Workflows")).toBeNull();
 
+		await expect(canvasElement.querySelector('a[href="https://github.com/elmohq/elmo"]')).toBeNull();
+		await expect(canvasElement.querySelector('a[href="https://www.elmohq.com/"]')).toBeNull();
+		await expect(canvasElement.querySelector('a[href^="https://github.com/elmohq/elmo/releases/"]')).toBeNull();
+		await expect(canvas.getByRole("button", { name: "Legal" })).toBeVisible();
+
+		const navLinks = canvas.getAllByRole("link");
+		navLinks[0].focus();
+		await userEvent.tab();
+		await expect(navLinks[0]).not.toHaveFocus();
+
 		await userEvent.click(await canvas.findByRole("button", { name: "Account and organizations" }));
 		await expect(await screen.findByText("Workflows")).toBeInTheDocument();
 		await expect(await screen.findByText("Tools")).toBeInTheDocument();

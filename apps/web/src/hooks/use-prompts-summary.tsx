@@ -1,5 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useResolvedBrandId } from "@/hooks/use-brand-id";
+import { useDashboardCountry } from "@/hooks/use-list-filters";
 import type { LookbackPeriod } from "@/lib/lookback";
 import { getPromptsSummaryFn } from "@/server/prompts";
 
@@ -17,9 +18,10 @@ export const promptsSummaryKeys = {
 
 export function usePromptsSummary(brandId?: string, filters?: PromptsSummaryFilters) {
 	const resolvedBrandId = useResolvedBrandId(brandId);
+	const { country, market, ready } = useDashboardCountry();
 
 	const query = useQuery({
-		queryKey: promptsSummaryKeys.list(resolvedBrandId || "", filters),
+		queryKey: [...promptsSummaryKeys.list(resolvedBrandId || "", filters), country, market],
 		queryFn: () =>
 			getPromptsSummaryFn({
 				data: {
@@ -27,11 +29,13 @@ export function usePromptsSummary(brandId?: string, filters?: PromptsSummaryFilt
 					lookback: filters?.lookback || "1m",
 					webSearchEnabled: filters?.webSearchEnabled?.toString(),
 					model: filters?.model,
+					country,
+					market,
 					tags: filters?.tags?.join(","),
 					timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
 				},
 			}),
-		enabled: !!resolvedBrandId,
+		enabled: !!resolvedBrandId && ready,
 		staleTime: 30_000,
 		refetchOnWindowFocus: true,
 		refetchOnReconnect: true,

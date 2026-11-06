@@ -1,13 +1,8 @@
 /**
- * The pitch shown beside the sign-in and sign-up forms in local and cloud mode.
+ * The pitch beside register and password recovery in local and cloud mode.
  *
- * Sign-in is the highest-intent page either deployment has, so it carries the
- * argument for the product rather than just a card on an empty background: what
- * Elmo does, which engines it reaches, and — for a self-hosted instance — that
- * a managed option exists.
- *
- * Demo and whitelabel deliberately never see this. A demo visitor has already
- * decided to look, and a whitelabel tenant is not ours to sell to.
+ * Sign-in uses `LoginPitch`. Demo and whitelabel never see either pitch: a demo
+ * visitor has already decided to look, and a whitelabel tenant is not ours to sell to.
  */
 
 import { IconCheck, IconCloud, IconEye } from "@tabler/icons-react";
@@ -65,6 +60,40 @@ const SELF_HOSTED_PITCH: Pitch = {
 		{ text: "Please star us on GitHub!", href: GITHUB_URL },
 	],
 };
+
+const LOGIN_BULLETS = [
+	"Track visibility across your monitored AI platforms.",
+	"Compare your brand with tracked competitors.",
+	"Review the answers and sources behind the results.",
+];
+
+/** Sign-in pitch. Register and password recovery keep `SalesPanel`. */
+export function LoginPitch() {
+	return (
+		<div className="flex flex-col gap-7">
+			<img src="/icons/roas-icon.png" alt="" width={64} height={64} className="size-16 rounded-2xl" />
+			<div className="space-y-3">
+				<p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#256e37]">ROAS Digital</p>
+				<h2 className="text-3xl font-semibold leading-[1.15] tracking-tight text-balance text-[#313131]">
+					Understand how AI discovers, compares and recommends your brand.
+				</h2>
+				<div aria-hidden="true" className="h-1 w-16 rounded-full bg-gradient-to-r from-[#226d13] to-[#b3d429]" />
+			</div>
+			<p className="max-w-md text-pretty text-sm leading-relaxed text-[#32373c]">
+				See where your brand appears in sampled AI answers, which competitors appear alongside it and which sources
+				those answers cite.
+			</p>
+			<ul className="space-y-3.5">
+				{LOGIN_BULLETS.map((text) => (
+					<li key={text} className="flex items-start gap-3 text-sm leading-relaxed text-[#313131]">
+						<span aria-hidden="true" className="mt-1.5 size-2 shrink-0 rounded-full bg-[#226d13]" />
+						{text}
+					</li>
+				))}
+			</ul>
+		</div>
+	);
+}
 
 type SalesPanelVariant = "cloud" | "self-hosted";
 

@@ -1,6 +1,7 @@
 import { anthropic, createAnthropic } from "@ai-sdk/anthropic";
 import Anthropic from "@anthropic-ai/sdk";
 import { getCredential } from "../../secrets";
+import { providerCountry } from "../../target-countries";
 import {
 	ANTHROPIC_WEB_SEARCH_MAX_USES,
 	API_PROVIDER_MAX_OUTPUT_TOKENS,
@@ -8,6 +9,7 @@ import {
 	RESEARCH_WEB_SEARCH_MAX_USES,
 	warnIfOutputCapped,
 } from "../config";
+import { assertCountryTargeting } from "../country-targeting";
 import type {
 	Provider,
 	ProviderOptions,
@@ -30,6 +32,7 @@ function getClient(): Anthropic {
 }
 
 async function runAnthropic(prompt: string, model: string, options?: ProviderOptions): Promise<ScrapeResult> {
+	const country = providerCountry(options?.country);
 	const client = getClient();
 	const tools: Anthropic.Messages.ToolUnion[] = [];
 	if (options?.webSearch) {
@@ -37,6 +40,7 @@ async function runAnthropic(prompt: string, model: string, options?: ProviderOpt
 			type: "web_search_20250305",
 			name: "web_search",
 			max_uses: ANTHROPIC_WEB_SEARCH_MAX_USES,
+			...(country ? { user_location: { type: "approximate" as const, country } } : {}),
 		});
 	}
 
@@ -102,6 +106,8 @@ export const anthropicApi: Provider = {
 	isConfigured: configuredWhen("ANTHROPIC_API_KEY"),
 
 	async run(model: string, prompt: string, options?: ProviderOptions): Promise<ScrapeResult> {
+		const country = providerCountry(options?.country);
+		assertCountryTargeting({ model, provider: "anthropic-api", webSearch: options?.webSearch ?? false }, country);
 		const version = options?.version ?? DEFAULT_RESEARCH_MODEL;
 		return runAnthropic(prompt, version, options);
 	},

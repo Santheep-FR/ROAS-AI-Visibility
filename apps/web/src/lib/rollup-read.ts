@@ -8,6 +8,8 @@ import type { CitationUrlRow } from "@workspace/lib/citations/rollup";
 import { sql } from "drizzle-orm";
 import {
 	type AnalyticsScope,
+	type CountryScope,
+	countryFilter,
 	type DailyScope,
 	isoInstant,
 	localDate,
@@ -43,11 +45,13 @@ export interface MentionTotals extends RunSums, AssessmentSums {
 
 export interface PerPromptDailyRuns extends RunSums {
 	prompt_id: string;
+	country?: string | null;
 	date: string;
 }
 
 export interface PerPromptDailyCompetitorRow {
 	prompt_id: string;
+	country?: string | null;
 	date: string;
 	competitor: string;
 	/** Runs that day (for this prompt) that mentioned the competitor. */
@@ -111,6 +115,7 @@ export interface PerPromptCitationDomainRow {
 
 export interface PerPromptDailyCitationDomainRow {
 	prompt_id: string;
+	country?: string | null;
 	date: string;
 	domain: string;
 	count: number;
@@ -118,6 +123,7 @@ export interface PerPromptDailyCitationDomainRow {
 
 export interface PerPromptDailyCitationClassRow {
 	prompt_id: string;
+	country?: string | null;
 	date: string;
 	owner: CitationOwner | null;
 	static_category: string;
@@ -163,11 +169,11 @@ export async function getMentionTotals(scope: AnalyticsScope): Promise<MentionTo
 
 export async function getPerPromptDailyRuns(scope: AnalyticsScope): Promise<PerPromptDailyRuns[]> {
 	return queryPg<PerPromptDailyRuns>(sql`
-		SELECT prompt_id, ${localDate(sql`bucket`, scope.timezone)} AS date, ${runSums}
+		SELECT prompt_id, country, ${localDate(sql`bucket`, scope.timezone)} AS date, ${runSums}
 		FROM rollup_prompt_runs
 		WHERE ${rollupScope(scope)}
-		GROUP BY prompt_id, date
-		ORDER BY prompt_id, date
+		GROUP BY prompt_id, country, date
+		ORDER BY prompt_id, country, date
 	`);
 }
 
@@ -175,13 +181,14 @@ export async function getPerPromptDailyCompetitors(scope: AnalyticsScope): Promi
 	return queryPg<PerPromptDailyCompetitorRow>(sql`
 		SELECT
 			prompt_id,
+			country,
 			${localDate(sql`bucket`, scope.timezone)} AS date,
 			competitor_name AS competitor,
 			sum(runs)::int AS runs
 		FROM rollup_competitor_mentions
 		WHERE ${rollupScope(scope)}
-		GROUP BY prompt_id, date, competitor
-		ORDER BY prompt_id, date, competitor
+		GROUP BY prompt_id, country, date, competitor
+		ORDER BY prompt_id, country, date, competitor
 	`);
 }
 
@@ -247,33 +254,45 @@ export async function getVisibilityDailyAggregate(
 			observations AS (
 				SELECT
 					prompt_id,
+					country,
 					${localDate(sql`bucket`, scope.timezone)} AS obs_date,
 					sum(runs)::int AS total_runs,
 					sum(brand_mentioned_runs)::int AS brand_mentioned_count
 				FROM rollup_prompt_runs
 				WHERE ${rollupScope(scope)}
-				GROUP BY prompt_id, obs_date
+				GROUP BY prompt_id, country, obs_date
 			),
 			first_obs AS (
-				SELECT DISTINCT ON (prompt_id)
+				SELECT DISTINCT ON (prompt_id, country)
 					prompt_id,
+					country,
 					total_runs AS first_runs,
 					brand_mentioned_count AS first_mentioned
 				FROM observations
-				ORDER BY prompt_id, obs_date
+				ORDER BY prompt_id, country, obs_date
+			),
+			-- Carry each country on its own, then add the counts. A country with no
+			-- rows never becomes a zero, and a later country does not replace an earlier one.
+			country_prompts AS (
+				SELECT DISTINCT o.prompt_id, o.country, pl.is_branded
+				FROM observations o
+				JOIN prompts_list pl ON pl.prompt_id = o.prompt_id
 			),
 			grid AS (
 				SELECT
-					pl.prompt_id,
-					pl.is_branded,
+					cp.prompt_id,
+					cp.country,
+					cp.is_branded,
 					dr.day AS date,
 					obs.total_runs AS actual_runs,
 					obs.brand_mentioned_count AS actual_mentioned,
-					count(obs.total_runs) OVER (PARTITION BY pl.prompt_id ORDER BY dr.day) AS fwd_grp
-				FROM prompts_list pl
+					count(obs.total_runs) OVER (PARTITION BY cp.prompt_id, cp.country ORDER BY dr.day) AS fwd_grp
+				FROM country_prompts cp
 				CROSS JOIN date_range dr
 				LEFT JOIN observations obs
-					ON obs.prompt_id = pl.prompt_id AND obs.obs_date = dr.day
+					ON obs.prompt_id = cp.prompt_id
+					AND obs.country IS NOT DISTINCT FROM cp.country
+					AND obs.obs_date = dr.day
 			),
 			lvcf AS (
 				SELECT
@@ -283,15 +302,15 @@ export async function getVisibilityDailyAggregate(
 					g.actual_runs,
 					g.actual_mentioned,
 					coalesce(
-						max(g.actual_runs) OVER (PARTITION BY g.prompt_id, g.fwd_grp),
+						max(g.actual_runs) OVER (PARTITION BY g.prompt_id, g.country, g.fwd_grp),
 						fo.first_runs
 					) AS lvcf_runs,
 					coalesce(
-						max(g.actual_mentioned) OVER (PARTITION BY g.prompt_id, g.fwd_grp),
+						max(g.actual_mentioned) OVER (PARTITION BY g.prompt_id, g.country, g.fwd_grp),
 						fo.first_mentioned
 					) AS lvcf_mentioned
 				FROM grid g
-				LEFT JOIN first_obs fo ON fo.prompt_id = g.prompt_id
+				LEFT JOIN first_obs fo ON fo.prompt_id = g.prompt_id AND fo.country IS NOT DISTINCT FROM g.country
 			)
 		SELECT
 			to_char(date, 'YYYY-MM-DD') AS date,
@@ -309,11 +328,22 @@ export async function getVisibilityDailyAggregate(
 	`);
 }
 
-export async function getBrandEarliestRunDate(brandId: string): Promise<string | null> {
+/** Countries in the scope that have at least one included run. A country with no rows is absent, not zero. */
+export async function getCountriesWithRuns(scope: AnalyticsScope): Promise<string[]> {
+	const rows = await queryPg<{ country: string }>(sql`
+		SELECT DISTINCT country
+		FROM rollup_prompt_runs
+		WHERE ${rollupScope(scope)} AND country IS NOT NULL
+	`);
+	return rows.map((row) => row.country);
+}
+
+export async function getBrandEarliestRunDate(brandId: string, country: CountryScope = null): Promise<string | null> {
 	const rows = await queryPg<{ earliest_date: string | null }>(sql`
 		SELECT min(first_run_at) AS earliest_date
 		FROM rollup_prompt_runs
 		WHERE brand_id = ${brandId}
+			${countryFilter(country)}
 	`);
 	return rows[0]?.earliest_date || null;
 }
@@ -321,6 +351,7 @@ export async function getBrandEarliestRunDate(brandId: string): Promise<string |
 export async function getPromptsFirstEvaluatedAt(
 	brandId: string,
 	promptIds: string[],
+	country: CountryScope = null,
 ): Promise<PromptFirstEvaluatedAt[]> {
 	if (promptIds.length === 0) return [];
 	return queryPg<PromptFirstEvaluatedAt>(sql`
@@ -328,6 +359,7 @@ export async function getPromptsFirstEvaluatedAt(
 		FROM rollup_prompt_runs
 		WHERE brand_id = ${brandId}
 			AND prompt_id IN (${uuidList(promptIds)})
+			${countryFilter(country)}
 		GROUP BY prompt_id
 	`);
 }
@@ -407,12 +439,13 @@ export async function getPerPromptDailyCitationDomains(
 	return queryPg<PerPromptDailyCitationDomainRow>(sql`
 		SELECT
 			prompt_id,
+			country,
 			${localDate(sql`bucket`, scope.timezone)} AS date,
 			domain,
 			sum(citations)::int AS count
 		FROM rollup_citation_urls
 		WHERE ${rollupScope(scope)}
-		GROUP BY prompt_id, date, domain
+		GROUP BY prompt_id, country, date, domain
 		ORDER BY prompt_id, date
 	`);
 }
@@ -426,6 +459,7 @@ export async function getPerPromptDailyCitationClasses(
 			cited AS (
 				SELECT
 					rcu.prompt_id,
+					rcu.country,
 					${localDate(sql`rcu.bucket`, scope.timezone)} AS date,
 					cp.domain,
 					cp.static_category,
@@ -434,13 +468,13 @@ export async function getPerPromptDailyCitationClasses(
 				FROM rollup_citation_urls rcu
 				JOIN rollup_citation_pages cp ON cp.brand_id = rcu.brand_id AND cp.page_id = rcu.page_id
 				WHERE ${rollupScope(scope, "rcu")} AND cp.static_category <> ${GOOGLE_STATIC_CATEGORY}
-				GROUP BY 1, 2, 3, 4, 5
+				GROUP BY 1, 2, 3, 4, 5, 6
 			),
 			${ownersCte(owned, sql`SELECT DISTINCT domain FROM cited`)}
-		SELECT c.prompt_id, c.date, o.owner, c.static_category, c.page_type, sum(c.count)::int AS count
+		SELECT c.prompt_id, c.country, c.date, o.owner, c.static_category, c.page_type, sum(c.count)::int AS count
 		FROM cited c
 		LEFT JOIN owners o ON o.domain = c.domain
-		GROUP BY 1, 2, 3, 4, 5
+		GROUP BY 1, 2, 3, 4, 5, 6
 		ORDER BY c.prompt_id, c.date
 	`);
 }
@@ -562,6 +596,7 @@ export async function getDailyAssessments(scope: AnalyticsScope): Promise<DailyA
 
 export interface PromptModelDailyRuns extends RunSums, AssessmentSums {
 	prompt_id: string;
+	country?: string | null;
 	model: string;
 	date: string;
 }
@@ -570,18 +605,20 @@ export async function getPromptModelDailyRuns(scope: AnalyticsScope): Promise<Pr
 	return queryPg<PromptModelDailyRuns>(sql`
 		SELECT
 			prompt_id,
+			country,
 			model,
 			to_char(${localDate(sql`bucket`, scope.timezone)}, 'YYYY-MM-DD') AS date,
 			${runSums},
 			${assessmentSums}
 		FROM rollup_prompt_runs
 		WHERE ${rollupScope(scope)}
-		GROUP BY 1, 2, 3
+		GROUP BY 1, 2, 3, 4
 	`);
 }
 
 export interface PromptModelDailyCompetitor extends AssessmentSums {
 	prompt_id: string;
+	country?: string | null;
 	model: string;
 	date: string;
 	competitor: string;
@@ -593,6 +630,7 @@ export async function getPromptModelDailyCompetitors(scope: AnalyticsScope): Pro
 	return queryPg<PromptModelDailyCompetitor>(sql`
 		SELECT
 			prompt_id,
+			country,
 			model,
 			to_char(${localDate(sql`bucket`, scope.timezone)}, 'YYYY-MM-DD') AS date,
 			competitor_name AS competitor,
@@ -600,6 +638,6 @@ export async function getPromptModelDailyCompetitors(scope: AnalyticsScope): Pro
 			${assessmentSums}
 		FROM rollup_competitor_mentions
 		WHERE ${rollupScope(scope)}
-		GROUP BY 1, 2, 3, 4
+		GROUP BY 1, 2, 3, 4, 5
 	`);
 }

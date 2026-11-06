@@ -20,6 +20,29 @@ interface VisibilityBarProps {
 	isLoading?: boolean;
 }
 
+/** A percentage to show, or null when the hero should say there is nothing to plot. */
+export function visibilityHeroPercent(currentVisibility: number | null, totalRuns: number): number | null {
+	if (currentVisibility === null || totalRuns === 0) return null;
+	return currentVisibility;
+}
+
+export function visibilityHeroFrame(
+	current: { currentVisibility: number | null; totalRuns: number } | null | undefined,
+	isLoading: boolean,
+	isFetching: boolean,
+) {
+	const percent = current ? visibilityHeroPercent(current.currentVisibility, current.totalRuns) : null;
+	// An empty result stays on the skeleton while it refetches, so "no data" doesn't flash.
+	const showingSkeleton = !current || (percent === null && isFetching);
+	const settled = !!current && !isLoading;
+	return {
+		percent,
+		showingSkeleton,
+		showValue: settled && percent !== null,
+		showEmpty: settled && percent === null && !showingSkeleton,
+	};
+}
+
 function getVisibilityColors(value: number) {
 	if (value > 75) {
 		return {

@@ -1,6 +1,11 @@
 import { ALL_MODELS_VALUE } from "@workspace/config/model-filter";
 import { useRef } from "react";
-import { VisibilityBar, VisibilityBarEmpty, VisibilityBarSkeleton } from "@/components/visibility-bar";
+import {
+	VisibilityBar,
+	VisibilityBarEmpty,
+	VisibilityBarSkeleton,
+	visibilityHeroFrame,
+} from "@/components/visibility-bar";
 import { useFilteredVisibility } from "@/hooks/use-filtered-visibility";
 import { useListFilters } from "@/hooks/use-list-filters";
 
@@ -37,22 +42,16 @@ export function VisibilityBarSection({ brandId }: { brandId: string | undefined 
 	const lastRef = useRef(filteredVisibility);
 	if (filteredVisibility) lastRef.current = filteredVisibility;
 	const stable = filteredVisibility || lastRef.current;
-
-	const hasLoaded = stable && !isLoadingVisibility;
-	const hasData = hasLoaded && stable.totalRuns > 0;
-	const isEmpty = hasLoaded && stable.totalRuns === 0;
-	// While refetching on an empty previous result, keep showing the skeleton
-	// rather than flashing "no data" between states.
-	const showingSkeleton = !stable || (stable.totalRuns === 0 && isFetchingVisibility);
+	const frame = visibilityHeroFrame(stable, isLoadingVisibility, isFetchingVisibility);
 
 	return (
 		<div className="mt-3 grid [&>*]:col-start-1 [&>*]:row-start-1">
-			<div className={hasData || (isEmpty && !showingSkeleton) ? "opacity-0 pointer-events-none" : undefined}>
+			<div className={frame.showValue || frame.showEmpty ? "opacity-0 pointer-events-none" : undefined}>
 				<VisibilityBarSkeleton />
 			</div>
-			{hasData && (
+			{frame.showValue && stable && frame.percent !== null && (
 				<VisibilityBar
-					currentVisibility={stable.currentVisibility}
+					currentVisibility={frame.percent}
 					totalRuns={stable.totalRuns}
 					totalPrompts={stable.totalPrompts}
 					totalCitations={stable.totalCitations}
@@ -60,7 +59,7 @@ export function VisibilityBarSection({ brandId }: { brandId: string | undefined 
 					lookback={stable.lookback}
 				/>
 			)}
-			{isEmpty && !showingSkeleton && <VisibilityBarEmpty />}
+			{frame.showEmpty && <VisibilityBarEmpty />}
 		</div>
 	);
 }

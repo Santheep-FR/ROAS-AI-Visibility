@@ -9,8 +9,11 @@
  * NOTE: Whitelabel mode does NOT use these defaults - all values must be
  * provided via environment variables.
  */
-export const DEFAULT_APP_NAME = "Elmo";
-export const DEFAULT_APP_ICON = "/icons/elmo-icon.svg";
+export const DEFAULT_APP_NAME = "ROAS AI Visibility";
+export const DEFAULT_APP_ICON = "/icons/roas-icon.png";
+/** Upstream wordmark, used only when a deployment still names itself Elmo. */
+export const ELMO_APP_NAME = "Elmo";
+export const ELMO_APP_ICON = "/icons/elmo-icon.svg";
 export const DEFAULT_APP_URL = "http://localhost:3000/";
 
 /**

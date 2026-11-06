@@ -1,10 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
 import { useResolvedBrandId } from "@/hooks/use-brand-id";
+import { useDashboardCountry } from "@/hooks/use-list-filters";
 import { getOpportunitiesFn } from "@/server/opportunities-fn";
 
 const opportunitiesKeys = {
 	all: ["opportunities-report"] as const,
-	detail: (brandId: string) => [...opportunitiesKeys.all, brandId] as const,
+	detail: (brandId: string, country?: string, market?: string) =>
+		[...opportunitiesKeys.all, brandId, country, market] as const,
 };
 
 /**
@@ -14,14 +16,20 @@ const opportunitiesKeys = {
  */
 export function useOpportunities(brandId?: string) {
 	const resolvedBrandId = useResolvedBrandId(brandId);
+	const { country, market, ready } = useDashboardCountry();
 
 	const query = useQuery({
-		queryKey: opportunitiesKeys.detail(resolvedBrandId || ""),
+		queryKey: opportunitiesKeys.detail(resolvedBrandId || "", country, market),
 		queryFn: () =>
 			getOpportunitiesFn({
-				data: { brandId: resolvedBrandId!, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone },
+				data: {
+					brandId: resolvedBrandId!,
+					timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+					country,
+					market,
+				},
 			}),
-		enabled: !!resolvedBrandId,
+		enabled: !!resolvedBrandId && ready,
 		staleTime: Number.POSITIVE_INFINITY,
 		refetchOnWindowFocus: false,
 		retry: false,

@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { useResolvedBrandId } from "@/hooks/use-brand-id";
+import { useDashboardCountry } from "@/hooks/use-list-filters";
 import type { LookbackPeriod } from "@/lib/lookback";
 import { getFilteredVisibilityFn } from "@/server/visibility";
 
@@ -14,6 +15,7 @@ export interface FilteredVisibilityFilters {
 
 export function useFilteredVisibility(brandId?: string, filters?: FilteredVisibilityFilters) {
 	const resolvedBrandId = useResolvedBrandId(brandId);
+	const { country, market, ready } = useDashboardCountry();
 
 	const query = useQuery({
 		queryKey: [
@@ -23,6 +25,8 @@ export function useFilteredVisibility(brandId?: string, filters?: FilteredVisibi
 			filters?.model,
 			filters?.tags?.join(","),
 			filters?.search,
+			country,
+			market,
 		],
 		queryFn: () =>
 			getFilteredVisibilityFn({
@@ -32,10 +36,12 @@ export function useFilteredVisibility(brandId?: string, filters?: FilteredVisibi
 					model: filters?.model,
 					tags: filters?.tags?.join(","),
 					search: filters?.search,
+					country,
+					market,
 					timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
 				},
 			}),
-		enabled: !!resolvedBrandId,
+		enabled: !!resolvedBrandId && ready,
 		staleTime: 30_000,
 		refetchOnWindowFocus: true,
 		refetchOnReconnect: true,

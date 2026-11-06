@@ -1,5 +1,5 @@
 import { useRouteContext } from "@tanstack/react-router";
-import { DEFAULT_APP_ICON, DEFAULT_APP_NAME } from "@workspace/config/constants";
+import { ELMO_APP_ICON, ELMO_APP_NAME } from "@workspace/config/constants";
 import type { ClientConfig } from "@workspace/config/types";
 import { cn } from "@workspace/ui/lib/utils";
 import type { ComponentPropsWithoutRef } from "react";
@@ -11,10 +11,9 @@ interface LogoProps extends ComponentPropsWithoutRef<"div"> {
 
 /** Whether the Titan One wordmark renders — drives the font preload in `__root.tsx`. */
 export function usesWordmarkFont(branding: { icon?: string; name?: string } | undefined) {
-	const hasCustomBranding =
-		Boolean(branding?.icon && branding?.name) &&
-		(branding?.icon !== DEFAULT_APP_ICON || branding?.name !== DEFAULT_APP_NAME);
-	return !hasCustomBranding;
+	const name = branding?.name ?? ELMO_APP_NAME;
+	const icon = branding?.icon ?? ELMO_APP_ICON;
+	return name === ELMO_APP_NAME && icon === ELMO_APP_ICON;
 }
 
 export function Logo({ className, iconClassName, textClassName, ...props }: LogoProps) {

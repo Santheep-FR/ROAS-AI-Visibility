@@ -20,7 +20,7 @@ import { Separator } from "@workspace/ui/components/separator";
 import { useEffect, useState } from "react";
 import { z } from "zod";
 import { AuthSplitLayout } from "@/components/auth/auth-split-layout";
-import { SalesFooterLinks, SalesPanel } from "@/components/auth/sales-panel";
+import { LoginPitch } from "@/components/auth/sales-panel";
 import FullPageCard from "@/components/full-page-card";
 import { LegalConsentNotice } from "@/components/legal-consent-notice";
 import { CAPTCHA_FAILED_MESSAGE, CaptchaError, isCaptchaRejection, useTurnstile } from "@/hooks/use-turnstile";
@@ -198,7 +198,6 @@ export function EmailPasswordLogin({
 	const [password, setPassword] = useState("");
 	const [error, setError] = useState<string | null>(null);
 	const [loading, setLoading] = useState(false);
-	const source = isCloud ? "cloud-signin" : "self-hosted-signin";
 	const turnstile = useTurnstile();
 
 	async function handleSubmit(e: React.FormEvent) {
@@ -237,10 +236,10 @@ export function EmailPasswordLogin({
 
 	return (
 		<AuthSplitLayout
-			title="Welcome back"
-			subtitle={isCloud ? "Check in on your AI visibility." : "Sign in to your Elmo instance."}
-			pitch={<SalesPanel variant={isCloud ? "cloud" : "self-hosted"} source={source} />}
-			footer={<SalesFooterLinks source={source} />}
+			title="Sign in to ROAS AI Visibility"
+			subtitle="Access your tracked prompts, competitor comparisons and citation sources."
+			pitch={<LoginPitch />}
+			centered
 		>
 			{isCloud && (
 				<div className="space-y-4 w-full pb-4">

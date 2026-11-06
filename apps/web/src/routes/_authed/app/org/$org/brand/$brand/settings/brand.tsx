@@ -10,6 +10,7 @@ import { TagsInput } from "@workspace/ui/components/tags-input";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@workspace/ui/components/tooltip";
 import { useCallback, useState } from "react";
 import { SlugField } from "@/components/slug-field";
+import { TargetCountriesField } from "@/components/target-countries-field";
 import { useBrand } from "@/hooks/use-brands";
 import { citationKeys } from "@/hooks/use-citations";
 import { dashboardKeys } from "@/hooks/use-dashboard-summary";
@@ -21,7 +22,7 @@ import { updateBrandFn } from "@/server/brands";
 
 export const Route = createFileRoute("/_authed/app/org/$org/brand/$brand/settings/brand")({
 	staticData: { crumb: "Brand" },
-	head: pageHead({ title: "Brand Settings", description: "Manage your brand name and website." }),
+	head: pageHead({ title: "Brand Settings", description: "Manage your brand name, website, and target countries." }),
 	component: BrandSettingsPage,
 });
 
@@ -38,6 +39,7 @@ function BrandSettingsPage() {
 	const [success, setSuccess] = useState("");
 	const [additionalDomains, setAdditionalDomains] = useState<string[]>([]);
 	const [aliases, setAliases] = useState<string[]>([]);
+	const [targetCountries, setTargetCountries] = useState<string[]>([]);
 	const [slug, setSlug] = useState("");
 
 	// Reseed the fields when the brand changes server-side, without discarding
@@ -47,6 +49,7 @@ function BrandSettingsPage() {
 		setSeededFrom(brand.updatedAt);
 		setAdditionalDomains(brand.additionalDomains || []);
 		setAliases(brand.aliases || []);
+		setTargetCountries(brand.targetCountries ?? []);
 		setSlug(brandSegment(brand));
 	}
 
@@ -100,6 +103,7 @@ function BrandSettingsPage() {
 					...(slugMoved && { slug: nextSlug }),
 					additionalDomains,
 					aliases,
+					targetCountries,
 				},
 			});
 
@@ -130,7 +134,7 @@ function BrandSettingsPage() {
 		<div className="space-y-6 max-w-2xl">
 			<div>
 				<h1 className="text-3xl font-bold">Brand</h1>
-				<p className="text-muted-foreground">Manage your brand name and website</p>
+				<p className="text-muted-foreground">Manage your brand name, website, and target countries</p>
 			</div>
 
 			<form action={handleSubmit} className="space-y-6">
@@ -171,6 +175,8 @@ function BrandSettingsPage() {
 						/>
 						<p className="text-xs text-muted-foreground">Your brand&apos;s primary website</p>
 					</div>
+
+					<TargetCountriesField value={targetCountries} onValueChange={setTargetCountries} disabled={isSubmitting} />
 
 					<div className="space-y-2">
 						<Label className="flex items-center gap-1.5">

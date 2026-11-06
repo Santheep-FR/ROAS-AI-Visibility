@@ -119,3 +119,81 @@ describe("anthropic-api web search handling", () => {
 		vi.useRealTimers();
 	});
 });
+
+describe("anthropic-api country localization", () => {
+	const webSearchTool = {
+		type: "web_search_20250305",
+		name: "web_search",
+		max_uses: ANTHROPIC_WEB_SEARCH_MAX_USES,
+	};
+
+	it.each(["GB", "US", "AU"])("localizes web search to %s", async (country) => {
+		await anthropicApi.run("claude", "prompt", { webSearch: true, version: "claude-sonnet-5", country });
+
+		expect(sentArgs().tools).toEqual([{ ...webSearchTool, user_location: { type: "approximate", country } }]);
+		expect(sentArgs().model).toBe("claude-sonnet-5");
+		expect(sentArgs().max_tokens).toBe(CAP);
+		expect(sentArgs().messages).toEqual([{ role: "user", content: "prompt" }]);
+	});
+
+	it("accepts a lowercase code and sends the uppercase country", async () => {
+		await anthropicApi.run("claude", "prompt", { webSearch: true, version: "claude-sonnet-5", country: "gb" });
+
+		expect(sentArgs().tools).toEqual([{ ...webSearchTool, user_location: { type: "approximate", country: "GB" } }]);
+	});
+
+	it("omits user_location when the run has no country", async () => {
+		await anthropicApi.run("claude", "prompt", { webSearch: true, version: "claude-sonnet-5" });
+		expect(sentArgs().tools).toEqual([webSearchTool]);
+
+		anthropicClient.create.mockClear();
+		await anthropicApi.run("claude", "prompt", { webSearch: true, version: "claude-sonnet-5", country: undefined });
+		expect(sentArgs().tools).toEqual([webSearchTool]);
+	});
+
+	it("rejects a country when Claude web search is off, before calling the API", async () => {
+		await expect(
+			anthropicApi.run("claude", "prompt", { webSearch: false, version: "claude-sonnet-5", country: "GB" }),
+		).rejects.toThrow(/claude:anthropic-api cannot collect a country-targeted run/);
+		expect(anthropicClient.create).not.toHaveBeenCalled();
+	});
+
+	it("rejects an invalid country before calling the API", async () => {
+		await expect(
+			anthropicApi.run("claude", "prompt", { webSearch: true, version: "claude-sonnet-5", country: "UK" }),
+		).rejects.toThrow(/Invalid country code: UK/);
+		expect(anthropicClient.create).not.toHaveBeenCalled();
+	});
+
+	it("still drops page text and keeps the search query when a country is set", async () => {
+		const searchBlocks = [
+			{ type: "server_tool_use", id: "srv_1", name: "web_search", input: { query: "elmo aeo" } },
+			{
+				type: "web_search_tool_result",
+				tool_use_id: "srv_1",
+				content: [
+					{
+						type: "web_search_result",
+						url: "https://example.com/a",
+						title: "A",
+						encrypted_content: "long page text",
+						page_age: null,
+					},
+				],
+			},
+		];
+		anthropicClient.create.mockResolvedValue({ content: searchBlocks, model: "claude-sonnet-5" });
+
+		const res = await anthropicApi.run("claude", "prompt", {
+			webSearch: true,
+			version: "claude-sonnet-5",
+			country: "GB",
+		});
+		const stored = (res.rawOutput as { content: { type: string; content?: unknown }[] }).content.find(
+			(block) => block.type === "web_search_tool_result",
+		);
+
+		expect(res.webQueries).toEqual(["elmo aeo"]);
+		expect(stored?.content).toEqual([{ type: "web_search_result", url: "https://example.com/a", title: "A" }]);
+	});
+});

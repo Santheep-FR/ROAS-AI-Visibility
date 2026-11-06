@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { useResolvedBrandId } from "@/hooks/use-brand-id";
+import { useDashboardCountry } from "@/hooks/use-list-filters";
 import type { LookbackPeriod } from "@/lib/lookback";
 import { getBatchChartDataFn } from "@/server/visibility";
 
@@ -14,6 +15,7 @@ export interface BatchChartDataFilters {
 
 export function useBatchChartData(brandId?: string, filters?: BatchChartDataFilters) {
 	const resolvedBrandId = useResolvedBrandId(brandId);
+	const { country, market, ready } = useDashboardCountry();
 
 	const query = useQuery({
 		queryKey: [
@@ -23,6 +25,8 @@ export function useBatchChartData(brandId?: string, filters?: BatchChartDataFilt
 			filters?.model,
 			filters?.tags?.join(","),
 			filters?.search,
+			country,
+			market,
 		],
 		queryFn: () =>
 			getBatchChartDataFn({
@@ -32,10 +36,12 @@ export function useBatchChartData(brandId?: string, filters?: BatchChartDataFilt
 					model: filters?.model,
 					tags: filters?.tags?.join(","),
 					search: filters?.search,
+					country,
+					market,
 					timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
 				},
 			}),
-		enabled: !!resolvedBrandId,
+		enabled: !!resolvedBrandId && ready,
 		staleTime: 60_000,
 		refetchOnWindowFocus: false,
 		refetchOnReconnect: true,

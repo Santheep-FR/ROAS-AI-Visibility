@@ -15,6 +15,7 @@ import type { FanoutAnalysis } from "@/lib/fanout-analysis";
 import { lookbackSchema } from "@/lib/lookback";
 import { getBrandQueryFanout } from "@/server/analytics-core";
 import { resolveBrandWindow } from "@/server/brand-window";
+import { resolveRequestedLocation } from "@/server/country-filter";
 
 export interface QueryFanoutResponse extends FanoutAnalysis {
 	brandName: string;
@@ -49,6 +50,8 @@ export const getQueryFanoutFn = createServerFn({ method: "GET" })
 			brandId: z.string(),
 			lookback: lookbackSchema.default("1m"),
 			model: z.string().optional(),
+			country: z.string().optional(),
+			market: z.string().optional(),
 			tags: z.string().optional(),
 			search: z.string().optional(),
 			/** Scope to a single prompt (prompt-details Web Queries tab) — lists come back uncapped. */
@@ -59,11 +62,14 @@ export const getQueryFanoutFn = createServerFn({ method: "GET" })
 	.handler(async ({ data }): Promise<QueryFanoutResponse> => {
 		await requireBrandSession(data.brandId);
 
-		const { timezone, fromDateStr, toDateStr } = await resolveBrandWindow(data.brandId, data.lookback, data.timezone);
+		const country = await resolveRequestedLocation(data.brandId, data);
+		const { timezone, fromDateStr, toDateStr } = await resolveBrandWindow(data.brandId, data.lookback, data.timezone, {
+			country,
+		});
 		const analysis = await getBrandQueryFanout(
 			data.brandId,
 			{ from: fromDateStr, to: toDateStr, timezone },
-			{ model: data.model, tags: data.tags, search: data.search },
+			{ model: data.model, tags: data.tags, search: data.search, country },
 			{ promptId: data.promptId },
 		);
 

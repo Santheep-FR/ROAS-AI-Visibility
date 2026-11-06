@@ -15,6 +15,7 @@ export {
 	dailyRunCeiling,
 	defaultPlatformPicks,
 	dueToleranceMs,
+	expandTargetsByCountry,
 	isTargetDue,
 	type LastRunRow,
 	lastRunsByTargetKey,

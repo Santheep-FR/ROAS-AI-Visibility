@@ -65,6 +65,16 @@ export const windowArgs = {
 		.describe("End of the window, an ISO 8601 timestamp. Exclusive, and aligned down to the quarter hour."),
 	model: modelArg,
 	tags: z.string().optional().describe("Comma-separated prompt tags; only prompts carrying one are counted."),
+	country: z
+		.string()
+		.optional()
+		.describe("ISO 3166-1 alpha-2 country configured on the brand. Omit for unscoped results."),
+	market: z
+		.string()
+		.optional()
+		.describe(
+			"Regional market, such as Europe or GCC. Omit when country is set. Uses the brand's configured countries in that market.",
+		),
 };
 
 export type WindowArgs = z.output<z.ZodObject<typeof windowArgs>>;
@@ -74,5 +84,5 @@ export function windowFor(args: WindowArgs): AnalyticsWindow {
 }
 
 export function filtersFrom(args: WindowArgs): AnalyticsFilters {
-	return { model: args.model, tags: args.tags };
+	return { model: args.model, tags: args.tags, country: args.country, market: args.market };
 }

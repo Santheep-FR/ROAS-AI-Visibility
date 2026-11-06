@@ -6,6 +6,7 @@ import { lookbackSchema } from "@/lib/lookback";
 import { getMentionTotals } from "@/lib/rollup-read";
 import { getCompetitiveLandscape } from "@/server/analytics-core";
 import { resolveBrandWindow } from "@/server/brand-window";
+import { resolveRequestedLocation } from "@/server/country-filter";
 import { resolveFilteredPrompts } from "@/server/prompt-resolution";
 
 export interface OverviewCard {
@@ -42,6 +43,8 @@ export const getDashboardSummaryFn = createServerFn({ method: "GET" })
 			brandId: z.string(),
 			lookback: lookbackSchema.default("1m"),
 			model: z.string().optional(),
+			country: z.string().optional(),
+			market: z.string().optional(),
 			tags: z.string().optional(),
 			timezone: z.string().default("UTC"),
 		}),
@@ -49,9 +52,12 @@ export const getDashboardSummaryFn = createServerFn({ method: "GET" })
 	.handler(async ({ data }): Promise<DashboardSummaryResponse> => {
 		await requireBrandSession(data.brandId);
 
-		const { timezone, fromDateStr, toDateStr } = await resolveBrandWindow(data.brandId, data.lookback, data.timezone);
+		const country = await resolveRequestedLocation(data.brandId, data);
+		const { timezone, fromDateStr, toDateStr } = await resolveBrandWindow(data.brandId, data.lookback, data.timezone, {
+			country,
+		});
 		const window = { from: fromDateStr, to: toDateStr, timezone };
-		const filters = { model: data.model, tags: data.tags };
+		const filters = { model: data.model, tags: data.tags, country };
 		const prompts = resolveFilteredPrompts(data.brandId, { tags: data.tags });
 		const [landscape, promptCount, totals] = await Promise.all([
 			getCompetitiveLandscape(data.brandId, window, filters),
@@ -59,7 +65,13 @@ export const getDashboardSummaryFn = createServerFn({ method: "GET" })
 			prompts.then((p) =>
 				p.length === 0
 					? null
-					: getMentionTotals({ ...window, brandId: data.brandId, promptIds: p.map((x) => x.id), model: data.model }),
+					: getMentionTotals({
+							...window,
+							brandId: data.brandId,
+							promptIds: p.map((x) => x.id),
+							model: data.model,
+							country,
+						}),
 			),
 		]);
 		// Every card is the brand's own line in the landscape, so each matches its row and its page.

@@ -41,7 +41,7 @@ function isPromptOverdue(state: MaintenancePromptState, now: number, graceMs: nu
 		(target) =>
 			targetOverdueStatus({
 				intervalHours: target.intervalHours,
-				lastRunAt: state.lastRunAtByKey.get(targetKey(target.config)),
+				lastRunAt: state.lastRunAtByKey.get(targetKey(target.config, target.country)),
 				promptCreatedAt: state.promptCreatedAt,
 				now,
 				graceMs,

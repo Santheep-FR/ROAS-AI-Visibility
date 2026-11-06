@@ -7,6 +7,8 @@ import type { MentionAssessment, RunMentionAssessments } from "@workspace/lib/me
 import { type SQL, sql } from "drizzle-orm";
 import {
 	type AnalyticsScope,
+	type CountryScope,
+	countryFilter,
 	modelFilter,
 	type PromptListScope,
 	queryPg,
@@ -33,6 +35,7 @@ export async function getPromptWebQueryCounts(
 	toDate: string | null,
 	timezone: string,
 	model?: string,
+	country: CountryScope = null,
 ): Promise<WebQueryCount[]> {
 	// The `unavailable` sentinel (search happened, query strings unexposed) isn't
 	// a usable web query — without this filter it becomes a model's "top query"
@@ -49,6 +52,7 @@ export async function getPromptWebQueryCounts(
 			AND lower(btrim(web_query)) <> ${UNAVAILABLE_SENTINEL}
 			${dateFilter(fromDate, toDate, timezone)}
 			${modelFilter(model)}
+			${countryFilter(country)}
 		GROUP BY model, web_query
 		ORDER BY model, query_count DESC
 	`);

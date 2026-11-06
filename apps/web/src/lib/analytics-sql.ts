@@ -1,6 +1,6 @@
 import { parseModelFilter } from "@workspace/config/model-filter";
 import { db } from "@workspace/lib/db/db";
-import { getAllProviders } from "@workspace/lib/providers";
+import { COUNTRY_TARGETED_TARGETS, getAllProviders } from "@workspace/lib/providers";
 import { type SQL, sql } from "drizzle-orm";
 
 export async function queryPg<T>(query: SQL): Promise<T[]> {
@@ -47,6 +47,12 @@ export function uuidList(ids: string[]): SQL {
 	);
 }
 
+/**
+ * Null is the unscoped group. A code is that country. A list is those countries
+ * together, still excluding every other country and unscoped rows.
+ */
+export type CountryScope = string | null | readonly string[];
+
 /** What an analytics read covers. Every read filters on all of it. */
 export interface AnalyticsScope {
 	brandId: string;
@@ -59,6 +65,7 @@ export interface AnalyticsScope {
 	promptIds?: string[];
 	model?: string;
 	webSearchEnabled?: boolean;
+	country: CountryScope;
 }
 
 /** A scope over an explicit list of prompts, for reads that join or page through them. */
@@ -82,7 +89,34 @@ export function scopeFilter(scope: AnalyticsScope, columns: ScopeColumns): SQL {
 		${windowFilter(column(columns.time, alias), scope.from, scope.to, scope.timezone)}
 		${promptFilter(scope.promptIds, alias)}
 		${modelFilter(scope.model, { alias })}
-		${webSearchFilter(scope.webSearchEnabled, alias)}`;
+		${webSearchFilter(scope.webSearchEnabled, alias)}
+		${countryFilter(scope.country, alias)}`;
+}
+
+/** One country, the unscoped group, or several countries summed together. A country also drops providers that cannot localize. */
+export function countryFilter(country: CountryScope, alias?: string): SQL {
+	if (Array.isArray(country)) {
+		if (country.length === 0) return sql`AND FALSE`;
+		const list = sql.join(
+			country.map((code) => sql`${code}`),
+			sql`, `,
+		);
+		return sql`AND ${column("country", alias)} IN (${list}) AND (${countryCapableSql(alias)})`;
+	}
+	const match = sql`AND ${column("country", alias)} IS NOT DISTINCT FROM ${country}`;
+	if (!country) return match;
+	return sql`${match} AND (${countryCapableSql(alias)})`;
+}
+
+function countryCapableSql(alias?: string): SQL {
+	return sql.join(
+		COUNTRY_TARGETED_TARGETS.map((target) => {
+			const webSearch =
+				target.webSearch === null ? sql`TRUE` : sql`${column("web_search_enabled", alias)} = ${target.webSearch}`;
+			return sql`(coalesce(${column("provider", alias)}, '') = ${target.provider} AND ${column("model", alias)} = ${target.model} AND ${webSearch})`;
+		}),
+		sql` OR `,
+	);
 }
 
 function promptFilter(promptIds: string[] | undefined, alias?: string): SQL {

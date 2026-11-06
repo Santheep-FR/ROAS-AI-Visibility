@@ -44,6 +44,7 @@ import { responseSortSchema, sentimentFilterSchema } from "@/lib/sentiment";
 import { isRedditDomain, summarizeSubreddits } from "@/lib/subreddits";
 import { getTimezoneLookbackRange, resolveTimezone } from "@/lib/timezone-utils";
 import { resolveBrandLookbackDays } from "@/server/brand-window";
+import { resolveRequestedLocation } from "@/server/country-filter";
 import { parseTagFilter } from "@/server/prompt-resolution";
 import { planPromptSave } from "@/server/prompt-save";
 import { toResponse } from "@/server/responses";
@@ -160,6 +161,8 @@ export const getPromptsSummaryFn = createServerFn({ method: "GET" })
 			lookback: lookbackSchema.default("1m"),
 			webSearchEnabled: z.string().optional(),
 			model: z.string().optional(),
+			country: z.string().optional(),
+			market: z.string().optional(),
 			tags: z.string().optional(),
 			timezone: z.string().optional(),
 		}),
@@ -179,6 +182,7 @@ export const getPromptsSummaryFn = createServerFn({ method: "GET" })
 			return { prompts: [], totalPrompts: 0, availableTags: [] };
 		}
 
+		const country = await resolveRequestedLocation(data.brandId, data);
 		const timezone = resolveTimezone(data.timezone, "UTC");
 		const { fromDateStr, toDateStr } = getTimezoneLookbackRange(data.lookback, timezone);
 
@@ -193,8 +197,9 @@ export const getPromptsSummaryFn = createServerFn({ method: "GET" })
 				promptIds,
 				model: data.model,
 				webSearchEnabled,
+				country,
 			}),
-			getPromptsFirstEvaluatedAt(data.brandId, promptIds),
+			getPromptsFirstEvaluatedAt(data.brandId, promptIds, country),
 		]);
 
 		const summaryMap = new Map(summaryData.map((s) => [s.prompt_id, s]));
@@ -303,6 +308,8 @@ export const getPromptStatsFn = createServerFn({ method: "GET" })
 		z.object({
 			promptId: z.string(),
 			lookback: lookbackSchema.default("1w"),
+			country: z.string().optional(),
+			market: z.string().optional(),
 		}),
 	)
 	.handler(async ({ data }) => {
@@ -316,9 +323,10 @@ export const getPromptStatsFn = createServerFn({ method: "GET" })
 
 		if (prompt.length === 0) throw new Error("Prompt not found");
 		await requireBrandAccess(session.user.id, prompt[0].brandId);
+		const country = await resolveRequestedLocation(prompt[0].brandId, data);
 
 		const { fromDate, toDate } = promptRunWindow(
-			await resolveBrandLookbackDays(prompt[0].brandId, data.lookback),
+			await resolveBrandLookbackDays(prompt[0].brandId, data.lookback, { country }),
 			customRangeEnd(data.lookback),
 		);
 		// A rolling window, like the runs list beside it; the rollups answer it to the quarter hour.
@@ -328,6 +336,7 @@ export const getPromptStatsFn = createServerFn({ method: "GET" })
 			to: toDate.toISOString(),
 			timezone: "UTC",
 			promptIds: [data.promptId],
+			country,
 		};
 		const [mentionTotals, competitorMentions, brandResult, allCompetitors] = await Promise.all([
 			getMentionTotals(scope),
@@ -409,6 +418,8 @@ export const getPromptRunsFn = createServerFn({ method: "GET" })
 			lookback: lookbackSchema.default("1w"),
 			sentiment: sentimentFilterSchema.optional(),
 			sort: responseSortSchema.default("newest"),
+			country: z.string().optional(),
+			market: z.string().optional(),
 		}),
 	)
 	.handler(async ({ data }) => {
@@ -420,9 +431,10 @@ export const getPromptRunsFn = createServerFn({ method: "GET" })
 		if (!prompt) throw new Error("Prompt not found");
 
 		await requireBrandAccess(session.user.id, prompt.brandId);
+		const country = await resolveRequestedLocation(prompt.brandId, data);
 
 		const { fromDate, toDate } = promptRunWindow(
-			await resolveBrandLookbackDays(prompt.brandId, data.lookback),
+			await resolveBrandLookbackDays(prompt.brandId, data.lookback, { country }),
 			customRangeEnd(data.lookback),
 		);
 		// The same read as the Responses page, over this prompt and the rolling window beside it.
@@ -432,6 +444,7 @@ export const getPromptRunsFn = createServerFn({ method: "GET" })
 			to: toDate.toISOString(),
 			timezone: "UTC",
 			promptIds: [data.promptId],
+			country,
 		};
 		const offset = (data.page - 1) * data.limit;
 		const [rows, sentimentFilterCounts] = await Promise.all([
@@ -553,12 +566,15 @@ export const getPromptWebQueryFn = createServerFn({ method: "GET" })
 			promptId: z.string(),
 			lookback: lookbackSchema.default("1m"),
 			model: z.string().optional(),
+			country: z.string().optional(),
+			market: z.string().optional(),
 			timezone: z.string().optional(),
 		}),
 	)
 	.handler(async ({ data }) => {
 		await requireBrandSession(data.brandId);
 
+		const country = await resolveRequestedLocation(data.brandId, data);
 		const timezone = resolveTimezone(data.timezone, "UTC");
 		const range = getTimezoneLookbackRange(data.lookback, timezone);
 		const toDateStr = range.toDateStr ?? new Date().toLocaleDateString("en-CA", { timeZone: timezone });
@@ -571,6 +587,7 @@ export const getPromptWebQueryFn = createServerFn({ method: "GET" })
 			toDateStr,
 			timezone,
 			data.model,
+			country,
 		);
 
 		let webQuery: string | null = null;

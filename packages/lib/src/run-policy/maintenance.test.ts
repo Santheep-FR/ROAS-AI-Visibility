@@ -40,6 +40,26 @@ describe("computeMaintenanceDecisions", () => {
 		expect(decisions.toExpedite).toEqual([]);
 	});
 
+	it("schedules a country the brand has never run even when another country is fresh", () => {
+		const decisions = computeMaintenanceDecisions(
+			[
+				state({
+					promptId: "p1",
+					plan: {
+						targets: [
+							{ config: CHATGPT, intervalHours: 24, replication: 5, country: "US" },
+							{ config: CHATGPT, intervalHours: 24, replication: 5, country: "GB" },
+						],
+						rescheduleHours: 24,
+					},
+					lastRunAtByKey: new Map([[targetKey(CHATGPT, "US"), new Date(NOW.getTime() - 2 * HOUR)]]),
+				}),
+			],
+			NOW,
+		);
+		expect(decisions.toSchedule).toEqual([{ promptId: "p1", cadenceHours: 24 }]);
+	});
+
 	it("a prompt on schedule needs nothing", () => {
 		const decisions = computeMaintenanceDecisions(
 			[state({ promptId: "p1", lastRunAtByKey: new Map([[targetKey(CHATGPT), new Date(NOW.getTime() - 2 * HOUR)]]) })],

@@ -10,6 +10,7 @@ import { type LookbackPeriod, lookbackSchema } from "@/lib/lookback";
 import { getPerPromptDailyCompetitors, getPerPromptDailyRuns } from "@/lib/rollup-read";
 import { getBrandVisibility } from "@/server/analytics-core";
 import { resolveBrandWindow } from "@/server/brand-window";
+import { resolveRequestedLocation } from "@/server/country-filter";
 import { resolveFilteredPrompts } from "@/server/prompt-resolution";
 
 export interface BatchChartDataResponse {
@@ -33,9 +34,14 @@ interface VisibilityTimeSeriesPoint {
 	visibility: number | null;
 }
 
+/** Whole-number percentage. Null when no run was plotted, which is not a visibility of 0%. */
+export function heroVisibilityPercent(ratio: number | null): number | null {
+	return ratio === null ? null : Math.round(ratio * 100);
+}
+
 export interface FilteredVisibilityResponse {
-	/** Whole-number percentage. The shared computation answers in ratios. */
-	currentVisibility: number;
+	/** Whole-number percentage, or null when nothing was plotted. */
+	currentVisibility: number | null;
 	totalRuns: number;
 	totalPrompts: number;
 	totalCitations: number;
@@ -49,6 +55,8 @@ export const getBatchChartDataFn = createServerFn({ method: "GET" })
 			brandId: z.string(),
 			lookback: lookbackSchema.default("1m"),
 			model: z.string().optional(),
+			country: z.string().optional(),
+			market: z.string().optional(),
 			tags: z.string().optional(),
 			search: z.string().optional(),
 			timezone: z.string().default("UTC"),
@@ -57,7 +65,10 @@ export const getBatchChartDataFn = createServerFn({ method: "GET" })
 	.handler(async ({ data }): Promise<BatchChartDataResponse> => {
 		await requireBrandSession(data.brandId);
 
-		const { timezone, fromDateStr, toDateStr } = await resolveBrandWindow(data.brandId, data.lookback, data.timezone);
+		const country = await resolveRequestedLocation(data.brandId, data);
+		const { timezone, fromDateStr, toDateStr } = await resolveBrandWindow(data.brandId, data.lookback, data.timezone, {
+			country,
+		});
 
 		// Resolve the in-scope prompts server-side from the filter criteria so
 		// the client never ships the full prompt-id list (issue #68).
@@ -92,7 +103,15 @@ export const getBatchChartDataFn = createServerFn({ method: "GET" })
 			};
 		}
 
-		const scope = { brandId: data.brandId, from: fromDateStr, to: toDateStr, timezone, promptIds, model: data.model };
+		const scope = {
+			brandId: data.brandId,
+			from: fromDateStr,
+			to: toDateStr,
+			timezone,
+			promptIds,
+			model: data.model,
+			country,
+		};
 		const [runs, competitorRuns] = await Promise.all([
 			getPerPromptDailyRuns(scope),
 			getPerPromptDailyCompetitors(scope),
@@ -115,6 +134,8 @@ export const getFilteredVisibilityFn = createServerFn({ method: "GET" })
 			brandId: z.string(),
 			lookback: lookbackSchema.default("1m"),
 			model: z.string().optional(),
+			country: z.string().optional(),
+			market: z.string().optional(),
 			tags: z.string().optional(),
 			search: z.string().optional(),
 			timezone: z.string().default("UTC"),
@@ -123,26 +144,28 @@ export const getFilteredVisibilityFn = createServerFn({ method: "GET" })
 	.handler(async ({ data }): Promise<FilteredVisibilityResponse> => {
 		await requireBrandSession(data.brandId);
 
+		const country = await resolveRequestedLocation(data.brandId, data);
 		const lookback = data.lookback;
 		// Shares the chart's window so the visibility bar can't disagree with it.
-		const { timezone, fromDateStr, toDateStr } = await resolveBrandWindow(data.brandId, lookback, data.timezone);
+		const { timezone, fromDateStr, toDateStr } = await resolveBrandWindow(data.brandId, lookback, data.timezone, {
+			country,
+		});
 
 		const result = await getBrandVisibility(
 			data.brandId,
 			{ from: fromDateStr, to: toDateStr, timezone },
-			{ model: data.model, tags: data.tags, search: data.search },
+			{ model: data.model, tags: data.tags, search: data.search, country },
 		);
 
-		// The single place the dashboard converts the shared ratios to percentages.
-		const asPercent = (ratio: number | null) => (ratio === null ? null : Math.round(ratio * 100));
 		return {
-			// The hero renders a percentage, so "no runs to plot" has to arrive as a
-			// number rather than the null the shared function returns.
-			currentVisibility: asPercent(result.currentVisibility) ?? 0,
+			currentVisibility: heroVisibilityPercent(result.currentVisibility),
 			totalRuns: result.totalRuns,
 			totalPrompts: result.totalPrompts,
 			totalCitations: result.totalCitations,
-			visibilityTimeSeries: result.series.map((point) => ({ ...point, visibility: asPercent(point.visibility) })),
+			visibilityTimeSeries: result.series.map((point) => ({
+				...point,
+				visibility: heroVisibilityPercent(point.visibility),
+			})),
 			lookback,
 		};
 	});

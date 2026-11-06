@@ -2,9 +2,8 @@
  * Stories for the sign-in page, one per deployment mode.
  *
  * The mode components are rendered directly rather than through the file route,
- * because Route.useSearch() isn't modeled by the router mock. Everything the
- * sales panel shows — engine coverage, the runs-per-day comparison — comes from
- * packages/config, so these stories are also where a plan change shows up first.
+ * because Route.useSearch() isn't modeled by the router mock. Sign-in uses the
+ * product pitch; register and password recovery still render the sales panel.
  */
 import type { Meta } from "@storybook/react";
 import { DEFAULT_CHART_COLORS } from "@workspace/config/constants";
@@ -64,7 +63,7 @@ export default {
 	],
 } satisfies Meta;
 
-/** Cloud — Google, password recovery, and the pitch for signing up with us. */
+/** Cloud — Google and password recovery, with the product pitch. */
 export const Cloud = () => <EmailPasswordLogin isCloud canRegister />;
 
 /**

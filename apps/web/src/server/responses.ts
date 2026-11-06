@@ -12,6 +12,7 @@ import {
 import { getMentionTotals } from "@/lib/rollup-read";
 import { responseSortSchema, sentimentFilterSchema } from "@/lib/sentiment";
 import { resolveBrandWindow } from "@/server/brand-window";
+import { resolveRequestedLocation } from "@/server/country-filter";
 import { resolveFilteredPrompts } from "@/server/prompt-resolution";
 
 const PAGE_SIZE = 15;
@@ -22,6 +23,8 @@ const searchScopeSchema = z.object({
 	query: z.string().max(500).optional(),
 	lookback: lookbackSchema.default("1m"),
 	model: z.string().optional(),
+	country: z.string().optional(),
+	market: z.string().optional(),
 	tags: z.string().optional(),
 	/** Comma-joined prompt IDs; absent means every prompt. */
 	prompts: z.string().optional(),
@@ -35,7 +38,10 @@ async function resolveSearch(data: z.infer<typeof searchScopeSchema>) {
 	const prompts = (await resolveFilteredPrompts(data.brandId, { tags: data.tags })).filter(
 		(prompt) => !picked || picked.has(prompt.id),
 	);
-	const { timezone, fromDateStr, toDateStr } = await resolveBrandWindow(data.brandId, data.lookback, data.timezone);
+	const country = await resolveRequestedLocation(data.brandId, data);
+	const { timezone, fromDateStr, toDateStr } = await resolveBrandWindow(data.brandId, data.lookback, data.timezone, {
+		country,
+	});
 	const scope: ResponseSearchScope = {
 		brandId: data.brandId,
 		from: fromDateStr,
@@ -44,6 +50,7 @@ async function resolveSearch(data: z.infer<typeof searchScopeSchema>) {
 		promptIds: prompts.map((prompt) => prompt.id),
 		model: data.model,
 		query,
+		country,
 	};
 	return { scope, prompts };
 }

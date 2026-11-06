@@ -1,3 +1,5 @@
+import { promptIdFromSeries } from "@/lib/location-series";
+
 /**
  * Pure, dependency-free statistics for AI-visibility analysis.
  *
@@ -267,6 +269,35 @@ function latestObservation(dateMap: Map<string, DailyObservation>, lastDate: str
 	return latest;
 }
 
+function countLatestStanding(
+	promptId: string,
+	last: DailyObservation,
+	seenBrandPrompts: Set<string>,
+	seenCompetitorPrompts: Map<string, Set<string>>,
+): {
+	brandMentions: number;
+	brandPrompts: number;
+	competitors: Map<string, { mentions: number; prompts: number }>;
+} {
+	const competitors = new Map<string, { mentions: number; prompts: number }>();
+	let brandPrompts = 0;
+	if (last.brand > 0 && !seenBrandPrompts.has(promptId)) {
+		seenBrandPrompts.add(promptId);
+		brandPrompts = 1;
+	}
+	for (const [name, mentions] of last.competitors) {
+		if (mentions <= 0) continue;
+		const seen = seenCompetitorPrompts.get(name) ?? new Set<string>();
+		const prompts = seen.has(promptId) ? 0 : 1;
+		if (prompts === 1) {
+			seen.add(promptId);
+			seenCompetitorPrompts.set(name, seen);
+		}
+		competitors.set(name, { mentions, prompts });
+	}
+	return { brandMentions: last.brand, brandPrompts, competitors };
+}
+
 /**
  * "Current standings" leaderboard: carry each prompt's most recent (brand +
  * per-competitor) mention counts forward to the last day, then sum across
@@ -291,15 +322,17 @@ export function shareOfVoiceLeaderboardLVCF(
 	const compMentions = new Map<string, number>();
 	const compPrompts = new Map<string, number>();
 
-	for (const [, dateMap] of byPrompt) {
+	const seenBrandPrompts = new Set<string>();
+	const seenCompetitorPrompts = new Map<string, Set<string>>();
+	for (const [seriesKey, dateMap] of byPrompt) {
 		const last = latestObservation(dateMap, lastDate);
 		if (!last) continue;
-		brandMentions += last.brand;
-		if (last.brand > 0) brandPrompts++;
-		for (const [name, mentions] of last.competitors) {
-			if (mentions <= 0) continue;
-			compMentions.set(name, (compMentions.get(name) ?? 0) + mentions);
-			compPrompts.set(name, (compPrompts.get(name) ?? 0) + 1);
+		const counted = countLatestStanding(promptIdFromSeries(seriesKey), last, seenBrandPrompts, seenCompetitorPrompts);
+		brandMentions += counted.brandMentions;
+		brandPrompts += counted.brandPrompts;
+		for (const [name, mentions] of counted.competitors) {
+			compMentions.set(name, (compMentions.get(name) ?? 0) + mentions.mentions);
+			compPrompts.set(name, (compPrompts.get(name) ?? 0) + mentions.prompts);
 		}
 	}
 

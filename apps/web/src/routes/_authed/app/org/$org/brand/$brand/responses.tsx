@@ -35,7 +35,7 @@ interface ResponsesSearch extends SentimentSearch {
 
 function ResponsesPage() {
 	const brandId = useBrandId();
-	const { model, lookback, tags, search: query } = useListFilters();
+	const { model, lookback, tags, search: query, country, market } = useListFilters();
 
 	const { data: brand } = useBrand(brandId);
 	const { launcher } = useCrispChat();
@@ -59,7 +59,7 @@ function ResponsesPage() {
 	const { sentiment, sort, setSentiment, setSort } = useSentimentSearch();
 
 	// A new search starts from its first page.
-	const filterKey = JSON.stringify([query, lookback, modelParam, tags, promptIds, sentiment, sort]);
+	const filterKey = JSON.stringify([query, lookback, modelParam, tags, promptIds, sentiment, sort, country, market]);
 	const [paging, setPaging] = useState({ filterKey, page: 0 });
 	const page = paging.filterKey === filterKey ? paging.page : 0;
 	const setPage = (next: number) => {

@@ -92,6 +92,39 @@ describe("buildLandscape", () => {
 		expect(scored({ neutral_runs: 18, negative_runs: 2 })).toBeCloseTo(0.45);
 	});
 
+	it("weights a region by evaluation counts and leaves a country with no runs out", () => {
+		const dates = ["2026-03-01", "2026-03-02"];
+		const combined = buildLandscape({
+			...input,
+			dates,
+			runs: [
+				run("p1", "chatgpt", "2026-03-01", 10, 6, 0, {
+					country: "US",
+					positive_runs: 10,
+					position_sum: 10,
+					positioned_runs: 10,
+				}),
+				run("p1", "chatgpt", "2026-03-02", 30, 12, 0, {
+					country: "CA",
+					negative_runs: 30,
+					position_sum: 90,
+					positioned_runs: 30,
+				}),
+			],
+			competitorRuns: [],
+		}).companies[0];
+		expect(combined.totals.visibility).toBeCloseTo(0.45);
+		expect(combined.totals.sentiment).toBeCloseTo(0.25);
+		expect(combined.totals.position).toBeCloseTo(2.5);
+		const usOnly = buildLandscape({
+			...input,
+			dates,
+			runs: [run("p1", "chatgpt", "2026-03-01", 10, 6, 0, { country: "US" })],
+			competitorRuns: [],
+		}).companies[0];
+		expect(usOnly.totals.visibility).toBeCloseTo(0.6);
+	});
+
 	it("charts the brand beside its strongest competitors, and ranks it among all of them", () => {
 		const landscape = buildLandscape(input);
 		expect(chartedCompanies(landscape, "visibility", 1).map((c) => c.name)).toEqual(["Acme", "Globex"]);

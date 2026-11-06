@@ -1,5 +1,6 @@
 import { cleanAndValidateDomain } from "@workspace/lib/citations/domain-categories";
 import { validateWebsiteUrl } from "@/lib/brand-website";
+import { normalizeTargetCountries } from "@/lib/target-countries";
 
 /**
  * Pure normalization/validation for the "edit brand settings" flow, extracted
@@ -12,6 +13,8 @@ import { validateWebsiteUrl } from "@/lib/brand-website";
  *  - additionalDomains: each cleaned/validated (hard error listing the invalid
  *    ones), then de-duplicated
  *  - aliases: trimmed, empties dropped, de-duplicated
+ *  - targetCountries: ISO 3166-1 alpha-2, uppercased and de-duplicated. An empty
+ *    list is kept, so clearing the field returns the brand to unscoped tracking.
  *
  * Only keys present on the input are touched, so a partial edit leaves the rest
  * of the brand untouched.
@@ -21,6 +24,7 @@ export interface BrandUpdateInput {
 	website?: string;
 	additionalDomains?: string[];
 	aliases?: string[];
+	targetCountries?: string[];
 }
 
 interface BrandUpdateFields {
@@ -28,6 +32,7 @@ interface BrandUpdateFields {
 	website?: string;
 	additionalDomains?: string[];
 	aliases?: string[];
+	targetCountries?: string[];
 }
 
 export type NormalizeBrandUpdateResult = { ok: true; updates: BrandUpdateFields } | { ok: false; error: string };
@@ -61,6 +66,12 @@ export function normalizeBrandUpdate(input: BrandUpdateInput): NormalizeBrandUpd
 
 	if (input.aliases !== undefined) {
 		updates.aliases = [...new Set(input.aliases.map((a) => a.trim()).filter(Boolean))];
+	}
+
+	if (input.targetCountries !== undefined) {
+		const countries = normalizeTargetCountries(input.targetCountries);
+		if (!countries.ok) return countries;
+		updates.targetCountries = countries.countries;
 	}
 
 	return { ok: true, updates };

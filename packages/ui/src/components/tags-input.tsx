@@ -19,10 +19,17 @@ export type TagsInputOption = {
   label?: string;
 };
 
+export type TagsInputGroup = {
+  label: string;
+  values: string[];
+};
+
 export interface TagsInputProps {
   value: string[];
   onValueChange: (next: string[]) => void;
   options?: TagsInputOption[];
+  /** Selecting a group adds every value in it and leaves other selections in place. */
+  groups?: TagsInputGroup[];
   placeholder?: string;
   searchPlaceholder?: string;
   emptyText?: string;
@@ -40,10 +47,27 @@ export interface TagsInputProps {
 
 const PASTE_SPLITTER = /[\n#?=&\t,./-]+/;
 
+function matchesQuery(label: string, value: string, query: string): boolean {
+  const q = query.trim().toLowerCase();
+  if (!q) return true;
+  return label.toLowerCase().includes(q) || value.toLowerCase().includes(q);
+}
+
+function visibleGroupValues(
+  group: TagsInputGroup,
+  labelFor: (value: string) => string,
+  query: string,
+): string[] {
+  const q = query.trim().toLowerCase();
+  if (!q || group.label.toLowerCase().includes(q)) return group.values;
+  return group.values.filter((value) => matchesQuery(labelFor(value), value, query));
+}
+
 export function TagsInput({
   value,
   onValueChange,
   options = [],
+  groups = [],
   placeholder = "Select...",
   searchPlaceholder = "Search...",
   emptyText = "No results.",
@@ -65,6 +89,14 @@ export function TagsInput({
   const canRemove = !disabled && value.length > minItems;
 
   const selectedSet = React.useMemo(() => new Set(value), [value]);
+  const labels = React.useMemo(() => {
+    const map = new Map<string, string>();
+    for (const option of options) {
+      if (option.label) map.set(option.value, option.label);
+    }
+    return map;
+  }, [options]);
+  const labelFor = (selected: string) => labels.get(selected) ?? selected;
 
   const normalize = (raw: string) => (normalizeValue ? normalizeValue(raw) : raw).trim();
 
@@ -115,6 +147,20 @@ export function TagsInput({
     if (next.length !== value.length) onValueChange(next);
   }
 
+  function selectGroup(values: string[]) {
+    const next = [...value];
+    const seen = new Set(next);
+    for (const raw of values) {
+      if (next.length >= max) break;
+      const val = normalize(raw);
+      if (!val || seen.has(val)) continue;
+      if (onValidate && onValidate(val) !== true) continue;
+      next.push(val);
+      seen.add(val);
+    }
+    if (next.length !== value.length) onValueChange(next);
+  }
+
   function toggle(val: string) {
     if (selectedSet.has(val)) {
       if (canRemove) onValueChange(value.filter((v) => v !== val));
@@ -143,8 +189,13 @@ export function TagsInput({
     setQuery("");
   }
 
+  const groupedValues = React.useMemo(() => new Set(groups.flatMap((group) => group.values)), [groups]);
+  const visibleGroups = groups
+    .map((group) => ({ group, values: visibleGroupValues(group, labelFor, query) }))
+    .filter((entry) => entry.values.length > 0);
+  const ungroupedOptions = filteredOptions.filter((option) => !groupedValues.has(option.value));
   const hasQuery = query.trim().length > 0;
-  const showEmpty = hasQuery && !showCreate && filteredOptions.length === 0;
+  const showEmpty = hasQuery && !showCreate && ungroupedOptions.length === 0 && visibleGroups.length === 0;
   const showHint = !hasQuery && options.length === 0 && allowCustomValues;
 
   return (
@@ -179,12 +230,12 @@ export function TagsInput({
             ) : (
               value.map((v) => (
                 <Badge key={v} variant="secondary" className={cn("gap-1", canRemove && "pr-1")}>
-                  <span className="max-w-[14rem] truncate">{v}</span>
+                  <span className="max-w-[14rem] truncate">{labelFor(v)}</span>
                   {canRemove && (
                     <button
                       type="button"
                       tabIndex={-1}
-                      aria-label={`Remove ${v}`}
+                      aria-label={`Remove ${labelFor(v)}`}
                       onClick={(e) => {
                         e.stopPropagation();
                         remove(v);
@@ -234,8 +285,30 @@ export function TagsInput({
                   Type or paste to add a value
                 </div>
               )}
-              {(showCreate || filteredOptions.length > 0) && (
-                <CommandGroup>
+              {visibleGroups.map(({ group, values }) => (
+                <CommandGroup key={group.label}>
+                  <CommandItem value={`__region__:${group.label}`} onSelect={() => selectGroup(group.values)}>
+                    <Check
+                      className={cn(
+                        "size-4",
+                        group.values.every((value) => selectedSet.has(value)) ? "opacity-100" : "opacity-0",
+                      )}
+                    />
+                    <span className="truncate font-medium">{group.label}</span>
+                  </CommandItem>
+                  {values.map((value) => {
+                    const isSelected = selectedSet.has(value);
+                    return (
+                      <CommandItem key={value} value={value} onSelect={() => toggle(value)} className="pl-6">
+                        <Check className={cn("size-4", isSelected ? "opacity-100" : "opacity-0")} />
+                        <span className="truncate">{labelFor(value)}</span>
+                      </CommandItem>
+                    );
+                  })}
+                </CommandGroup>
+              ))}
+              {(showCreate || ungroupedOptions.length > 0) && (
+                <CommandGroup heading={groups.length > 0 && ungroupedOptions.length > 0 ? "Other Countries" : undefined}>
                   {showCreate && (
                     <CommandItem value={`__create__:${candidate}`} onSelect={handleCreate}>
                       <Plus className="size-4 opacity-60" />
@@ -244,7 +317,7 @@ export function TagsInput({
                       </span>
                     </CommandItem>
                   )}
-                  {filteredOptions.map((opt) => {
+                  {ungroupedOptions.map((opt) => {
                     const isSelected = selectedSet.has(opt.value);
                     return (
                       <CommandItem key={opt.value} value={opt.value} onSelect={() => toggle(opt.value)}>

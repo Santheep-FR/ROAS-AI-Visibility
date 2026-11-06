@@ -1,4 +1,6 @@
+import { useQuery } from "@tanstack/react-query";
 import { useSearch } from "@tanstack/react-router";
+import { dashboardMarketGroups, ungroupedConfiguredCountries } from "@workspace/lib/markets";
 import { ModelIcon } from "@workspace/ui/brand/model-icon";
 import { Button } from "@workspace/ui/components/button";
 import { Checkbox } from "@workspace/ui/components/checkbox";
@@ -14,10 +16,11 @@ import {
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@workspace/ui/components/input-group";
 import { Popover, PopoverContent, PopoverTrigger } from "@workspace/ui/components/popover";
 import { Spinner } from "@workspace/ui/components/spinner";
-import { ChevronDown, Clock, Search, Tag as TagIcon, X } from "lucide-react";
+import { ChevronDown, Clock, Globe, Search, Tag as TagIcon, X } from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { MdSelectAll } from "react-icons/md";
 import { formatLookbackLabel, LookbackPicker } from "@/components/lookback-picker";
+import { MarketCoverageIndicator } from "@/components/market-coverage-indicator";
 import { useBrand } from "@/hooks/use-brands";
 import { getDefaultLookbackPeriod } from "@/lib/chart-utils";
 import { type LookbackPeriod, parseCustomLookback } from "@/lib/lookback";
@@ -33,7 +36,11 @@ import { ALL_MODELS_VALUE, iconIdForModelFilter, labelForModelFilter } from "@wo
 // The router commits search updates synchronously within the interaction, so
 // the URL itself is the authoritative filter state.
 import { coerceLookback, joinTags, splitTags, useFilterNavigate } from "@/hooks/use-list-filters";
+import { dashboardSelection, locationSearchFromRadio } from "@/lib/country-filter";
+import { describeMarketCoverage, marketCoverageQueryKey } from "@/lib/market-coverage";
 import { getAvailableModels, groupTrackedTargets, type TrackedTarget } from "@/lib/model-filter";
+import { countryName } from "@/lib/target-countries";
+import { getMarketCoverageFn } from "@/server/market-coverage";
 
 /** The model filter's trigger glyph. `all` is the no-filter sentinel; every
  *  other value names one of the brand's targets, whose logo is decided by
@@ -146,6 +153,107 @@ function ModelDropdown({ trackedTargets }: { trackedTargets: TrackedTarget[] }) 
 			</DropdownMenuContent>
 		</DropdownMenu>
 	);
+}
+
+const UNSCOPED = "unscoped";
+const MARKET_PREFIX = "market:";
+
+export function CountryDropdown() {
+	const { data: brand } = useBrand();
+	const countries = brand?.targetCountries ?? [];
+	const urlCountry = useSearch({ from: BRAND_ROUTE_ID, select: (search) => search.country });
+	const urlMarket = useSearch({ from: BRAND_ROUTE_ID, select: (search) => search.market });
+	const setFilters = useFilterNavigate();
+	const groups = dashboardMarketGroups(countries);
+	const otherCountries = ungroupedConfiguredCountries(countries);
+	const selection = dashboardSelection({ country: urlCountry, market: urlMarket }, countries);
+	const selected = selection.market ? `${MARKET_PREFIX}${selection.market}` : (selection.country ?? UNSCOPED);
+	const label = selection.market ?? (selection.country ? countryName(selection.country) : "Unscoped");
+
+	if (countries.length === 0) return null;
+
+	return (
+		<>
+			<DropdownMenu>
+				<DropdownMenuTrigger
+					render={
+						<FilterTriggerButton icon={<Globe className="size-3.5" />} label={label} active={selected !== UNSCOPED} />
+					}
+				/>
+				<DropdownMenuContent align="start" className="max-h-96 w-64 overflow-y-auto">
+					<DropdownMenuRadioGroup
+						value={selected}
+						onValueChange={(next) => {
+							setFilters(locationSearchFromRadio(next));
+						}}
+					>
+						<DropdownMenuRadioItem value={UNSCOPED} className="cursor-pointer">
+							Unscoped
+						</DropdownMenuRadioItem>
+						{groups.map((group) => (
+							<DropdownMenuGroup key={group.id}>
+								<DropdownMenuRadioItem value={`${MARKET_PREFIX}${group.id}`} className="cursor-pointer font-medium">
+									{group.label}
+								</DropdownMenuRadioItem>
+								{group.countries.map((option) => (
+									<DropdownMenuRadioItem key={option} value={option} className="cursor-pointer pl-6">
+										{countryName(option)}
+									</DropdownMenuRadioItem>
+								))}
+							</DropdownMenuGroup>
+						))}
+						{otherCountries.length > 0 && (
+							<DropdownMenuGroup>
+								<DropdownMenuLabel className="text-muted-foreground text-xs font-medium">
+									Other Countries
+								</DropdownMenuLabel>
+								{otherCountries.map((option) => (
+									<DropdownMenuRadioItem key={option} value={option} className="cursor-pointer">
+										{countryName(option)}
+									</DropdownMenuRadioItem>
+								))}
+							</DropdownMenuGroup>
+						)}
+					</DropdownMenuRadioGroup>
+				</DropdownMenuContent>
+			</DropdownMenu>
+			{selection.market && brand ? <MarketCoverage brandId={brand.id} market={selection.market} /> : null}
+		</>
+	);
+}
+
+function MarketCoverage({ brandId, market }: { brandId: string; market: string }) {
+	const lookback = useSearch({ from: BRAND_ROUTE_ID, select: (search) => search.lookback });
+	const model = useSearch({ from: BRAND_ROUTE_ID, select: (search) => search.model });
+	const tags = useSearch({ from: BRAND_ROUTE_ID, select: (search) => search.tags });
+	const search = useSearch({ from: BRAND_ROUTE_ID, select: (search) => search.q });
+	const requestedLookback = coerceLookback(lookback, "1m");
+	const coverage = useQuery({
+		queryKey: marketCoverageQueryKey({
+			brandId,
+			market,
+			lookback: requestedLookback,
+			model,
+			tags,
+			search,
+		}),
+		queryFn: () =>
+			getMarketCoverageFn({
+				data: {
+					brandId,
+					market,
+					lookback: requestedLookback,
+					model,
+					tags,
+					search,
+					timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+				},
+			}),
+		staleTime: 30_000,
+	});
+	const data = coverage.data;
+	if (!data || data.configured.length === 0) return null;
+	return <MarketCoverageIndicator summary={describeMarketCoverage(data.configured, data.withRuns)} />;
 }
 
 // ------------------------------------------------------------------
@@ -387,8 +495,9 @@ export function FilterBar({
 }) {
 	return (
 		<div className="flex flex-wrap items-center justify-between gap-2">
-			<div className="flex flex-wrap items-center gap-1.5">
+			<div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
 				{showModelSelector && <ModelDropdown trackedTargets={trackedTargets} />}
+				<CountryDropdown />
 				<TagsDropdown availableTags={availableTags} />
 				<LookbackDropdown />
 				{extraControls}

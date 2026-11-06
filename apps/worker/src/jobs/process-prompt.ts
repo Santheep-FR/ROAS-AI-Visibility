@@ -5,7 +5,7 @@ import { getDefaultDelayHours } from "@workspace/lib/constants";
 import { db } from "@workspace/lib/db/db";
 import { type Brand, brands, promptRuns, prompts, usageEvents } from "@workspace/lib/db/schema";
 import { getOrgEntitlements } from "@workspace/lib/entitlements";
-import { getProvider, type ModelConfig, type Provider } from "@workspace/lib/providers";
+import { assertCountryTargeting, getProvider, type ModelConfig, type Provider } from "@workspace/lib/providers";
 import { failureBackoffHours } from "@workspace/lib/run-backoff";
 import {
 	dailyRunCeiling,
@@ -16,6 +16,7 @@ import {
 	selectDueTargets,
 	slowestIntervalHours,
 } from "@workspace/lib/run-policy";
+import { providerCountry } from "@workspace/lib/target-countries";
 import { estimateRunCostUsd } from "@workspace/lib/usage";
 import { and, eq, gt, sql } from "drizzle-orm";
 import type { Job } from "pg-boss";
@@ -136,7 +137,11 @@ async function resolvePlanForPrompt(
 		defaultDelayHours: getDefaultDelayHours(),
 		entitlements,
 		orgPrompts,
-		brand: { enabledModels: brand.enabledModels, delayOverrideHours: brand.delayOverrideHours },
+		brand: {
+			enabledModels: brand.enabledModels,
+			delayOverrideHours: brand.delayOverrideHours,
+			targetCountries: brand.targetCountries,
+		},
 		prompts: [{ id: prompt.id, premiumModels: prompt.premiumModels }],
 	});
 	const plan = plans.get(prompt.id) ?? { targets: [], rescheduleHours: null };
@@ -151,11 +156,12 @@ async function getLastRunsByTargetKey(promptId: string, maxIntervalHours: number
 			model: promptRuns.model,
 			provider: promptRuns.provider,
 			webSearchEnabled: promptRuns.webSearchEnabled,
+			country: promptRuns.country,
 			lastRunAt: sql<Date>`MAX(${promptRuns.createdAt})`.as("last_run_at"),
 		})
 		.from(promptRuns)
 		.where(and(eq(promptRuns.promptId, promptId), gt(promptRuns.createdAt, windowStart)))
-		.groupBy(promptRuns.model, promptRuns.provider, promptRuns.webSearchEnabled);
+		.groupBy(promptRuns.model, promptRuns.provider, promptRuns.webSearchEnabled, promptRuns.country);
 
 	return lastRunsByTargetKey(rows);
 }
@@ -215,6 +221,7 @@ async function runModelIteration({
 	config,
 	providerImpl,
 	runIndex,
+	country,
 }: {
 	promptId: string;
 	promptValue: string;
@@ -222,13 +229,21 @@ async function runModelIteration({
 	config: ModelConfig;
 	providerImpl: Provider;
 	runIndex: number;
+	/** Null for the unscoped run, which is omitted from the provider request. */
+	country: string | null;
 }): Promise<void> {
 	const logPrefix = `[${config.model}_${runIndex}]`;
 
 	try {
+		const targetedCountry = providerCountry(country);
+		assertCountryTargeting(
+			{ model: config.model, provider: config.provider, webSearch: config.webSearch },
+			targetedCountry,
+		);
 		const result = await providerImpl.run(config.model, promptValue, {
 			webSearch: config.webSearch,
 			version: config.version,
+			...(targetedCountry ? { country: targetedCountry } : {}),
 		});
 
 		// `webQueries` is stored exactly as the provider reported it — engines do
@@ -252,6 +267,7 @@ async function runModelIteration({
 				webSearchEnabled: config.webSearch,
 				rawOutput,
 				webQueries,
+				country: targetedCountry,
 			})
 			.returning({ id: promptRuns.id });
 		console.log(`${logPrefix} Saved prompt run ${promptRunId}`);
@@ -364,6 +380,7 @@ async function processPrompt(
 				config: target.config,
 				providerImpl,
 				runIndex: i + 1,
+				country: target.country ?? null,
 			}),
 		);
 	});

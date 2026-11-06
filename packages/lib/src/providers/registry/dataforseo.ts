@@ -1,10 +1,12 @@
 import * as client from "dataforseo-client";
+import { providerCountry } from "../../target-countries";
 import {
 	extractCitationsFromDataforseoLlm,
 	extractCitationsFromDataforseoScraper,
 	extractCitationsFromGoogle,
 } from "../../text-extraction";
 import { reportedWebQueries } from "../config";
+import { assertCountryTargeting } from "../country-targeting";
 import type { ModelConfig, Provider, ProviderAccess, ProviderOptions, ScrapeResult } from "../types";
 import {
 	assertPromptLength,
@@ -303,6 +305,8 @@ export const dataforseo: Provider = {
 	},
 
 	async run(model: string, prompt: string, options?: ProviderOptions): Promise<ScrapeResult> {
+		const country = providerCountry(options?.country);
+		assertCountryTargeting({ model, provider: "dataforseo", webSearch: options?.webSearch ?? false }, country);
 		assertPromptLength(prompt);
 		if (SERP_MODELS.has(model)) {
 			return runGoogleAiMode(prompt);

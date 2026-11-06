@@ -3,6 +3,7 @@ import { ALL_MODELS_VALUE } from "@workspace/config/model-filter";
 import { useCallback, useMemo } from "react";
 import { useBrand } from "@/hooks/use-brands";
 import { getDefaultLookbackPeriod } from "@/lib/chart-utils";
+import { dashboardSelection } from "@/lib/country-filter";
 import { type LookbackPeriod, lookbackSchema } from "@/lib/lookback";
 import { BRAND_ROUTE_ID } from "@/lib/route-subject";
 
@@ -16,6 +17,10 @@ export type BrandFilterSearch = {
 	lookback?: string;
 	tags?: string;
 	q?: string;
+	/** ISO alpha-2. Absent is the unscoped group. */
+	country?: string;
+	/** Regional market id, such as Europe. Absent unless a market is selected. */
+	market?: string;
 };
 
 // The router's default search parser JSON-parses each value, so `?q=123`
@@ -33,6 +38,8 @@ export function validateBrandFilterSearch(search: Record<string, unknown>): Bran
 		lookback: asString(search.lookback),
 		tags: Array.isArray(search.tags) ? search.tags.map(String).join(",") : asString(search.tags),
 		q: asString(search.q),
+		country: asString(search.country)?.toUpperCase(),
+		market: asString(search.market),
 	};
 }
 
@@ -81,6 +88,9 @@ export function useListFilters() {
 
 	const urlFilters: BrandFilterSearch = useSearch({ from: BRAND_ROUTE_ID });
 	const setFilters = useFilterNavigate();
+	const { country: selectedCountry, market: selectedMarket } = useDashboardCountry();
+	const country = selectedCountry ?? null;
+	const market = selectedMarket ?? null;
 
 	const model = urlFilters.model ?? ALL_MODELS_VALUE;
 	const tags = useMemo(() => splitTags(urlFilters.tags), [urlFilters.tags]);
@@ -91,12 +101,34 @@ export function useListFilters() {
 		lookback: coerceLookback(urlFilters.lookback, defaultLookback),
 		tags,
 		search,
+		country,
+		market,
 		/** True when any narrowing filter is active (lookback never narrows to
 		 *  zero on its own, so it doesn't count). Gates which empty state a
 		 *  page shows: "no data" vs "no matches for your filters". */
-		isFiltered: Boolean(search) || tags.length > 0 || model !== ALL_MODELS_VALUE,
-		clearFilters: () => setFilters({ q: undefined, tags: undefined, model: undefined }),
+		isFiltered: Boolean(search) || tags.length > 0 || model !== ALL_MODELS_VALUE || country !== null || market !== null,
+		clearFilters: () =>
+			setFilters({ q: undefined, tags: undefined, model: undefined, country: undefined, market: undefined }),
 	};
+}
+
+/** The country in the URL when it is one of this brand's configured countries. */
+export function useSelectedCountry(): string | undefined {
+	return useDashboardCountry().country;
+}
+
+/**
+ * `ready` stays false while a country or market is in the URL and the brand's
+ * configured countries are still loading, so a query does not run against unscoped rows first.
+ */
+export function useDashboardCountry(): { country: string | undefined; market: string | undefined; ready: boolean } {
+	const rawCountry = useSearch({ from: BRAND_ROUTE_ID, select: (search) => search.country });
+	const rawMarket = useSearch({ from: BRAND_ROUTE_ID, select: (search) => search.market });
+	const { data: brand, isLoading } = useBrand();
+	const requested = dashboardSelection({ country: rawCountry, market: rawMarket }, brand?.targetCountries ?? []);
+	const waiting = Boolean(rawCountry || rawMarket) && (isLoading || !brand);
+	if (waiting) return { country: undefined, market: undefined, ready: false };
+	return { country: requested.country, market: requested.market, ready: true };
 }
 
 /** The shell only reads this subset of `useListFilters()`'s return. */

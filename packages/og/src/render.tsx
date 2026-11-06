@@ -1,7 +1,7 @@
 /** @jsxRuntime automatic */
 // The pragma keeps this file rendering under tsx (the brand-kit script), which
 // compiles it outside any tsconfig that sets the automatic JSX runtime.
-import { DEFAULT_APP_NAME, ELMO_BRAND_COLOR } from "@workspace/config/constants";
+import { ELMO_APP_NAME, ELMO_BRAND_COLOR } from "@workspace/config/constants";
 import type { ReactNode } from "react";
 
 export const ACCENT_COLORS = ["#2563eb", "#f4d35e", "#ee964b", "#f95738"];
@@ -190,7 +190,7 @@ export interface OgHeaderOptions {
 
 /** Wordmark (or whitelabel icon + name) on the left, optional label pill on the right. */
 export function OgHeader({ appName, iconDataUri, label }: OgHeaderOptions) {
-	const isElmo = appName === DEFAULT_APP_NAME;
+	const isElmo = appName === ELMO_APP_NAME;
 	return (
 		<div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", height: 60 }}>
 			{isElmo ? (
@@ -246,7 +246,7 @@ function hostOf(url: string | undefined): string | undefined {
 }
 
 export function renderOgImage({ appName, title, description, accentColors, iconDataUri, label, url }: OgImageOptions) {
-	const isElmo = appName === DEFAULT_APP_NAME;
+	const isElmo = appName === ELMO_APP_NAME;
 	const colors = isElmo ? ACCENT_COLORS : (accentColors?.filter(Boolean).slice(0, 4) ?? []);
 	const heading = title || DEFAULT_TAGLINE;
 	const fontSize = titleFontSize(heading);

@@ -5,6 +5,7 @@ import { Label } from "@workspace/ui/components/label";
 import { useState } from "react";
 import FullPageCard from "@/components/full-page-card";
 import { PlatformSelectionStep } from "@/components/platform-selection-step";
+import { TargetCountriesField } from "@/components/target-countries-field";
 import { useOrganizationsChanged } from "@/hooks/use-organizations";
 import { useOrganizationParams } from "@/hooks/use-route-params";
 import { validateWebsiteUrl } from "@/lib/brand-website";
@@ -36,6 +37,7 @@ function NewBrandPage() {
 	const organizationParams = useOrganizationParams();
 	const [step, setStep] = useState<"details" | "platforms">("details");
 	const [details, setDetails] = useState({ brandName: "", website: "" });
+	const [targetCountries, setTargetCountries] = useState<string[]>([]);
 	const [platformState, setPlatformState] = useState<NonNullable<OnboardingPlatformState> | null>(null);
 	const [selected, setSelected] = useState<Set<string>>(new Set());
 	const [isLoading, setIsLoading] = useState(false);
@@ -54,6 +56,7 @@ function NewBrandPage() {
 					brandName,
 					website,
 					organizationId,
+					targetCountries,
 					...(enabledModels && enabledModels.length > 0 && { enabledModels }),
 				},
 			});
@@ -163,6 +166,8 @@ function NewBrandPage() {
 						defaultValue={details.website}
 					/>
 				</div>
+
+				<TargetCountriesField value={targetCountries} onValueChange={setTargetCountries} disabled={isLoading} />
 
 				{error && <p className="text-sm text-destructive">{error}</p>}
 

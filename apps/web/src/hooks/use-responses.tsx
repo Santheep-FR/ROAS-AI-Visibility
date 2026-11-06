@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { useResolvedBrandId } from "@/hooks/use-brand-id";
+import { useDashboardCountry } from "@/hooks/use-list-filters";
 import type { LookbackPeriod } from "@/lib/lookback";
 import type { ResponseSort, SentimentFilter } from "@/lib/sentiment";
 import { getResponseSentimentCountsFn, searchResponsesFn } from "@/server/responses";
@@ -20,11 +21,18 @@ const responsesKeys = {
 	search: (brandId: string, filters?: ResponseSearchFilters) => [...responsesKeys.all, brandId, filters] as const,
 };
 
-const scopeParams = (brandId: string, filters?: ResponseSearchFilters) => ({
+const scopeParams = (
+	brandId: string,
+	filters: ResponseSearchFilters | undefined,
+	country?: string,
+	market?: string,
+) => ({
 	brandId,
 	query: filters?.query || undefined,
 	lookback: filters?.lookback ?? "1m",
 	model: filters?.model,
+	country,
+	market,
 	tags: filters?.tags?.join(","),
 	prompts: filters?.promptIds?.length ? filters.promptIds.join(",") : undefined,
 	timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
@@ -33,11 +41,12 @@ const scopeParams = (brandId: string, filters?: ResponseSearchFilters) => ({
 /** Independent of the sentiment filter, sort and page. */
 export function useResponseSentimentCounts(brandId?: string, filters?: ResponseSearchFilters) {
 	const resolvedBrandId = useResolvedBrandId(brandId);
-	const params = scopeParams(resolvedBrandId || "", filters);
+	const { country, market, ready } = useDashboardCountry();
+	const params = scopeParams(resolvedBrandId || "", filters, country, market);
 	return useQuery({
 		queryKey: [...responsesKeys.all, "sentiments", params] as const,
 		queryFn: () => getResponseSentimentCountsFn({ data: params }),
-		enabled: !!resolvedBrandId,
+		enabled: !!resolvedBrandId && ready,
 		staleTime: 30_000,
 		placeholderData: (prev) => prev,
 	});
@@ -45,19 +54,20 @@ export function useResponseSentimentCounts(brandId?: string, filters?: ResponseS
 
 export function useResponseSearch(brandId?: string, filters?: ResponseSearchFilters) {
 	const resolvedBrandId = useResolvedBrandId(brandId);
+	const { country, market, ready } = useDashboardCountry();
 
 	return useQuery({
-		queryKey: responsesKeys.search(resolvedBrandId || "", filters),
+		queryKey: [...responsesKeys.search(resolvedBrandId || "", filters), country, market],
 		queryFn: () =>
 			searchResponsesFn({
 				data: {
-					...scopeParams(resolvedBrandId!, filters),
+					...scopeParams(resolvedBrandId!, filters, country, market),
 					sentiment: filters?.sentiment,
 					sort: filters?.sort ?? "newest",
 					page: filters?.page ?? 0,
 				},
 			}),
-		enabled: !!resolvedBrandId,
+		enabled: !!resolvedBrandId && ready,
 		staleTime: 30_000,
 		placeholderData: (prev) => prev,
 	});

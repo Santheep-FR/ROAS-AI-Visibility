@@ -11,7 +11,7 @@
 import type { Entitlements } from "@workspace/config/entitlements";
 import type { ModelConfig } from "@workspace/config/scrape-targets";
 import { computePoolPositions } from "./maintenance";
-import { type PromptRunPlan, resolvePromptRunPlan } from "./policy";
+import { expandTargetsByCountry, type PromptRunPlan, resolvePromptRunPlan } from "./policy";
 
 export interface ResolveBrandPromptRunPlansInput {
 	scrapeTargets: ModelConfig[];
@@ -23,7 +23,12 @@ export interface ResolveBrandPromptRunPlansInput {
 	 * nothing extra.
 	 */
 	orgPrompts: { id: string; createdAt: Date; premiumModels: string[] }[];
-	brand: { enabledModels: string[] | null; delayOverrideHours: number | null };
+	brand: {
+		enabledModels: string[] | null;
+		delayOverrideHours: number | null;
+		/** Empty or omitted: one unscoped run per platform. */
+		targetCountries?: readonly string[] | null;
+	};
 	prompts: { id: string; premiumModels: string[] }[];
 }
 
@@ -37,19 +42,20 @@ export function resolveBrandPromptRunPlans(input: ResolveBrandPromptRunPlansInpu
 
 	const plans = new Map<string, PromptRunPlan>();
 	for (const prompt of input.prompts) {
-		plans.set(
-			prompt.id,
-			resolvePromptRunPlan({
-				scrapeTargets: input.scrapeTargets,
-				brand: input.brand,
-				// Trimmed to what the pool covers, so the policy runs what the org has
-				// paid for without re-deciding it.
-				prompt: { premiumModels: pools ? (pools.premiumByPrompt.get(prompt.id) ?? []) : prompt.premiumModels },
-				entitlements: input.entitlements,
-				defaultDelayHours: input.defaultDelayHours,
-				withinPromptPool: pools ? pools.withinPromptPool.has(prompt.id) : true,
-			}),
-		);
+		const plan = resolvePromptRunPlan({
+			scrapeTargets: input.scrapeTargets,
+			brand: input.brand,
+			// Trimmed to what the pool covers, so the policy runs what the org has
+			// paid for without re-deciding it.
+			prompt: { premiumModels: pools ? (pools.premiumByPrompt.get(prompt.id) ?? []) : prompt.premiumModels },
+			entitlements: input.entitlements,
+			defaultDelayHours: input.defaultDelayHours,
+			withinPromptPool: pools ? pools.withinPromptPool.has(prompt.id) : true,
+		});
+		plans.set(prompt.id, {
+			...plan,
+			targets: expandTargetsByCountry(plan.targets, input.brand.targetCountries),
+		});
 	}
 	return plans;
 }

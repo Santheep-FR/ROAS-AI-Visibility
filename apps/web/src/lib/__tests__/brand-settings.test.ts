@@ -84,6 +84,31 @@ describe("normalizeBrandUpdate", () => {
 		});
 	});
 
+	describe("targetCountries", () => {
+		it("uppercases, trims, and de-duplicates ISO codes", () => {
+			const result = normalizeBrandUpdate({ targetCountries: [" gb ", "GB", "au"] });
+			expect(result).toEqual({ ok: true, updates: { targetCountries: ["GB", "AU"] } });
+		});
+
+		it("keeps an empty list so a brand can stay unscoped", () => {
+			const result = normalizeBrandUpdate({ targetCountries: [] });
+			expect(result).toEqual({ ok: true, updates: { targetCountries: [] } });
+		});
+
+		it("leaves countries untouched when the field is omitted", () => {
+			const result = normalizeBrandUpdate({ name: "Acme" });
+			expect(result).toEqual({ ok: true, updates: { name: "Acme" } });
+		});
+
+		it("rejects a code that is not ISO 3166-1 alpha-2", () => {
+			const result = normalizeBrandUpdate({ targetCountries: ["US", "UK", "USA"] });
+			expect(result).toEqual({
+				ok: false,
+				error: "Invalid country code(s): UK, USA",
+			});
+		});
+	});
+
 	describe("aliases", () => {
 		it("trims, drops empties, and de-duplicates", () => {
 			const result = normalizeBrandUpdate({ aliases: ["Acme", "  Acme Inc ", "", "  ", "Acme"] });

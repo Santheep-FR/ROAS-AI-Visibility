@@ -4,26 +4,20 @@
  */
 import { createServerFn } from "@tanstack/react-start";
 import type { Entitlements } from "@workspace/config/entitlements";
-import { getModelMeta } from "@workspace/config/models";
 import { parseScrapeTargets } from "@workspace/config/scrape-targets";
 import { getDefaultDelayHours } from "@workspace/lib/constants";
 import { db } from "@workspace/lib/db/db";
-import { type Brand, brands, organization, type Prompt, prompts, rollupPromptRuns } from "@workspace/lib/db/schema";
+import { type Brand, brands, organization, type Prompt, promptRuns, prompts } from "@workspace/lib/db/schema";
 import { assertCadenceAllowed, getBrandOrganizationId, getOrgEntitlementsMap } from "@workspace/lib/entitlements";
 import { analyzeBrand } from "@workspace/lib/onboarding";
 import type { ModelConfig } from "@workspace/lib/providers";
-import {
-	type PromptRunPlan,
-	resolveBrandPromptRunPlans,
-	type TargetPlan,
-	targetKey,
-	targetOverdueStatus,
-} from "@workspace/lib/run-policy";
+import { type PromptRunPlan, resolveBrandPromptRunPlans, type TargetPlan } from "@workspace/lib/run-policy";
 import { desc, eq, inArray, type SQL, sql } from "drizzle-orm";
 import { Client } from "pg";
 import { z } from "zod";
 import { isAdmin, requireAuthSession } from "@/lib/auth/helpers";
 import { sendImmediatePromptJob } from "@/lib/job-scheduler";
+import { lastRunsByPromptId, targetColumnsFor, targetFreshness } from "@/server/admin-freshness";
 
 // ============================================================================
 // Admin guard helper
@@ -599,12 +593,6 @@ async function getActiveJobMap() {
 	return map;
 }
 
-interface TargetRunStatus {
-	lastRunAt: Date | null;
-	isOverdue: boolean;
-	overdueByMs: number | null;
-}
-
 /**
  * Every prompt's run plan, resolved the way the worker resolves it: pool
  * positions across the whole org, run plans per brand. A brand whose
@@ -636,7 +624,11 @@ function resolveRunPlansForBrands(input: {
 				defaultDelayHours: input.defaultDelayHours,
 				entitlements,
 				orgPrompts: enabledByOrg.get(brand.organizationId) ?? [],
-				brand: { enabledModels: brand.enabledModels, delayOverrideHours: brand.delayOverrideHours },
+				brand: {
+					enabledModels: brand.enabledModels,
+					delayOverrideHours: brand.delayOverrideHours,
+					targetCountries: brand.targetCountries,
+				},
 				prompts: brandPrompts,
 			})) {
 				plans.set(promptId, plan);
@@ -659,20 +651,6 @@ function fastestCadenceMs(cadences: number[]): number {
 	return running.length > 0 ? Math.min(...running) : 0;
 }
 
-/** The union of every target the brand's prompts run, in first-seen order. */
-function targetColumnsFor(plans: (PromptRunPlan | undefined)[]): { key: string; label: string }[] {
-	const columns = new Map<string, { key: string; label: string }>();
-	for (const plan of plans) {
-		for (const target of plan?.targets ?? []) {
-			const key = targetKey(target.config);
-			if (columns.has(key)) continue;
-			const label = getModelMeta(target.config.model).label;
-			columns.set(key, { key, label: target.config.webSearch ? `${label} (web)` : label });
-		}
-	}
-	return [...columns.values()];
-}
-
 /**
  * Get full workflow data: queue stats, recent jobs, brand schedule summaries.
  */
@@ -687,25 +665,6 @@ interface WorkflowContext {
 }
 
 const NO_SCHEDULER = { exists: false, nextRunAt: null as number | null, cadenceHours: null as number | null };
-
-function targetFreshness(
-	prompt: { enabled: boolean; createdAt: Date },
-	targets: TargetPlan[],
-	lastRuns: Map<string, Date>,
-	now: number,
-): Record<string, TargetRunStatus> {
-	const byTarget: Record<string, TargetRunStatus> = {};
-	for (const target of targets) {
-		const key = targetKey(target.config);
-		const lastRunAt = lastRuns.get(key) ?? null;
-		// A disabled prompt is parked on purpose, so it is never overdue.
-		const { isOverdue, overdueByMs } = prompt.enabled
-			? targetOverdueStatus({ intervalHours: target.intervalHours, lastRunAt, promptCreatedAt: prompt.createdAt, now })
-			: { isOverdue: false, overdueByMs: null };
-		byTarget[key] = { lastRunAt, isOverdue, overdueByMs };
-	}
-	return byTarget;
-}
 
 function promptWorkflowStatus(
 	prompt: { id: string; value: string; enabled: boolean; createdAt: Date },
@@ -787,37 +746,27 @@ export const getWorkflowDataFn = createServerFn({ method: "GET" }).handler(async
 		promptsByBrand[prompt.brandId].push(prompt);
 	}
 
+	// Rollup buckets have no country, so a US run and a null-country run would
+	// share one last-run time. Read the runs themselves and key them the same
+	// way the scheduler does.
 	const lastRunsQuery = await db
 		.select({
-			promptId: rollupPromptRuns.promptId,
-			model: rollupPromptRuns.model,
-			provider: rollupPromptRuns.provider,
-			webSearchEnabled: rollupPromptRuns.webSearchEnabled,
-			lastRunAt: sql<Date>`max(${rollupPromptRuns.lastRunAt})`.as("last_run_at"),
+			promptId: promptRuns.promptId,
+			model: promptRuns.model,
+			provider: promptRuns.provider,
+			webSearchEnabled: promptRuns.webSearchEnabled,
+			country: promptRuns.country,
+			lastRunAt: sql<Date>`max(${promptRuns.createdAt})`.as("last_run_at"),
 		})
-		.from(rollupPromptRuns)
+		.from(promptRuns)
 		.groupBy(
-			rollupPromptRuns.promptId,
-			rollupPromptRuns.model,
-			rollupPromptRuns.provider,
-			rollupPromptRuns.webSearchEnabled,
+			promptRuns.promptId,
+			promptRuns.model,
+			promptRuns.provider,
+			promptRuns.webSearchEnabled,
+			promptRuns.country,
 		);
-
-	const lastRunsByPrompt = new Map<string, Map<string, Date>>();
-	for (const run of lastRunsQuery) {
-		let byKey = lastRunsByPrompt.get(run.promptId);
-		if (!byKey) {
-			byKey = new Map();
-			lastRunsByPrompt.set(run.promptId, byKey);
-		}
-		// A run without a provider ('' in the rollups) predates target keying and
-		// can't be matched to a target anyway.
-		if (!run.provider) continue;
-		byKey.set(
-			targetKey({ model: run.model, provider: run.provider, webSearch: run.webSearchEnabled }),
-			new Date(run.lastRunAt),
-		);
-	}
+	const lastRunsByPrompt = lastRunsByPromptId(lastRunsQuery);
 
 	const [orgSlugs, recentJobs, scheduleMap, activeJobMap, queueStats] = await Promise.all([
 		organizationSlugs(allBrands.map((brand) => brand.organizationId)),

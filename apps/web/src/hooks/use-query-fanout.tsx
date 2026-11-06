@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { useResolvedBrandId } from "@/hooks/use-brand-id";
+import { useDashboardCountry } from "@/hooks/use-list-filters";
 import type { LookbackPeriod } from "@/lib/lookback";
 import { getQueryFanoutFn } from "@/server/query-fanout";
 
@@ -19,21 +20,24 @@ const queryFanoutKeys = {
 
 export function useQueryFanout(brandId?: string, filters?: QueryFanoutFilters) {
 	const resolvedBrandId = useResolvedBrandId(brandId);
+	const { country, market, ready } = useDashboardCountry();
 
 	const query = useQuery({
-		queryKey: queryFanoutKeys.list(resolvedBrandId || "", filters),
+		queryKey: [...queryFanoutKeys.list(resolvedBrandId || "", filters), country, market],
 		queryFn: () =>
 			getQueryFanoutFn({
 				data: {
 					brandId: resolvedBrandId!,
 					lookback: filters?.lookback ?? "1m",
 					model: filters?.model,
+					country,
+					market,
 					tags: filters?.tags?.join(","),
 					promptId: filters?.promptId,
 					timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
 				},
 			}),
-		enabled: !!resolvedBrandId,
+		enabled: !!resolvedBrandId && ready,
 		staleTime: 30_000,
 		placeholderData: (prev) => prev,
 	});

@@ -19,7 +19,7 @@ const GOOGLE_SEARCH = "https://www.google.com/search?q=best+crm";
 let brandId: string;
 let promptId: string;
 const scopes = () => {
-	const base = { brandId, timezone: "UTC", promptIds: [promptId] };
+	const base = { brandId, timezone: "UTC", promptIds: [promptId], country: null as string | null };
 	return {
 		previous: { ...base, from: "2026-03-01", to: "2026-03-07" },
 		current: { ...base, from: "2026-03-08", to: "2026-03-14" },
@@ -105,7 +105,14 @@ describe("citation pages", () => {
 	});
 
 	it("orders domains with equal citations by their most cited page", async () => {
-		const window = { brandId, timezone: "UTC", promptIds: [promptId], from: "2026-03-20", to: "2026-03-20" };
+		const window = {
+			brandId,
+			timezone: "UTC",
+			promptIds: [promptId],
+			from: "2026-03-20",
+			to: "2026-03-20",
+			country: null,
+		};
 		const previous = { ...window, from: "2026-03-19", to: "2026-03-19" };
 		const { rows } = await getCitationDomainPage(window, previous, unowned, {}, 10, 0);
 		expect(rows.map((row) => [row.domain, row.count])).toEqual([

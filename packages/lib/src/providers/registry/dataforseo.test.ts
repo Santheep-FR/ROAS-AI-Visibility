@@ -220,49 +220,15 @@ describe("dataforseo provider", () => {
 		});
 	});
 
-	it("does not send country localization for DataForSEO LLM Responses targets", async () => {
-		dataforseoClient.chatgptLlmResponsesLive.mockResolvedValueOnce({
-			tasks: [
-				{
-					status_code: 20000,
-					status_message: "Ok.",
-					result: [
-						{
-							model_name: "gpt-4o",
-							fan_out_queries: ["current laptop reviews"],
-							items: [
-								{
-									type: "message",
-									sections: [
-										{
-											type: "text",
-											text: "A current well-reviewed laptop is the Framework Laptop 13, based on recent reviews.",
-											annotations: [{ url: "https://example.com/review", title: "Example review" }],
-										},
-									],
-								},
-							],
-						},
-					],
-				},
-			],
-		});
-
-		// country isn't a ProviderOptions field (intentionally not exposed); force it
-		// through to prove DataForSEO never forwards it as web_search_country_iso_code.
-		// The version pin is what selects the LLM Responses route.
-		const options = { webSearch: true, version: "gpt-5.5", country: "GB" } as unknown as Parameters<
-			typeof dataforseo.run
-		>[2];
-		await dataforseo.run("chatgpt", "What is a well-reviewed laptop this month?", options);
-
-		const [payload] = dataforseoClient.chatgptLlmResponsesLive.mock.calls[0];
-		expect(payload[0]).not.toHaveProperty("web_search_country_iso_code");
-		expect(payload[0]).toMatchObject({
-			user_prompt: "What is a well-reviewed laptop this month?",
-			model_name: "gpt-5.5",
-			web_search: true,
-		});
+	it("refuses a country-targeted DataForSEO run before calling the API", async () => {
+		await expect(
+			dataforseo.run("chatgpt", "What is a well-reviewed laptop this month?", {
+				webSearch: true,
+				version: "gpt-5.5",
+				country: "GB",
+			}),
+		).rejects.toThrow(/chatgpt:dataforseo cannot collect a country-targeted run/);
+		expect(dataforseoClient.chatgptLlmResponsesLive).not.toHaveBeenCalled();
 	});
 
 	it("fetches Google AI Overview from the organic SERP endpoint with async loading on", async () => {

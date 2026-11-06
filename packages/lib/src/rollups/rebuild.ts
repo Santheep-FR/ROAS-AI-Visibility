@@ -85,7 +85,7 @@ async function clearRange(tx: DbConnection, brandId: string, from: Date, toExclu
 }
 
 const bucket = bucketSql(sql`pr.created_at`);
-const keyColumns = sql`pr.brand_id, ${bucket}, pr.prompt_id, pr.model, coalesce(pr.provider, ''), pr.web_search_enabled`;
+const keyColumns = sql`pr.brand_id, ${bucket}, pr.prompt_id, pr.model, coalesce(pr.provider, ''), pr.web_search_enabled, pr.country`;
 
 // `pr` is a run joined to its prompt `p` and its mentions `m`. Reaching runs through the brand's prompts
 // lets each lookup use `(prompt_id, created_at)`: prompt_runs has no brand index,
@@ -122,7 +122,7 @@ async function insertPromptRunRollup(
 ): Promise<number> {
 	const result = await tx.execute(sql`
 		INSERT INTO ${rollupPromptRuns} (
-			brand_id, bucket, prompt_id, model, provider, web_search_enabled,
+			brand_id, bucket, prompt_id, model, provider, web_search_enabled, country,
 			runs, brand_mentioned_runs, competitor_runs, competitor_mentions, no_mention_runs,
 			${assessmentColumns},
 			fanout_runs, fanout_queries, first_run_at, last_run_at
@@ -159,7 +159,7 @@ async function insertCompetitorRollup(
 ): Promise<number> {
 	const result = await tx.execute(sql`
 		INSERT INTO ${rollupCompetitorMentions} (
-			brand_id, bucket, prompt_id, model, provider, web_search_enabled, competitor_name, runs,
+			brand_id, bucket, prompt_id, model, provider, web_search_enabled, country, competitor_name, runs,
 			${assessmentColumns}
 		)
 		SELECT
@@ -178,7 +178,7 @@ async function insertCompetitorRollup(
 async function insertWebQueryRollup(tx: DbConnection, brandId: string, from: Date, toExclusive: Date): Promise<number> {
 	const result = await tx.execute(sql`
 		INSERT INTO ${rollupWebQueries} (
-			brand_id, bucket, prompt_id, model, provider, web_search_enabled, query, runs, brand_mentioned_runs
+			brand_id, bucket, prompt_id, model, provider, web_search_enabled, country, query, runs, brand_mentioned_runs
 		)
 		SELECT ${keyColumns}, fanout.query, count(*)::int, count(*) FILTER (WHERE m.brand_mentioned)::int
 		${brandRuns(brandId)}
@@ -196,7 +196,7 @@ async function insertWebQueryRollup(tx: DbConnection, brandId: string, from: Dat
 async function insertCitationRollup(tx: DbConnection, brandId: string, from: Date, toExclusive: Date): Promise<number> {
 	const result = await tx.execute(sql`
 		INSERT INTO ${rollupCitationUrls} (
-			brand_id, bucket, prompt_id, model, provider, web_search_enabled, page_id, domain, citations, position_sum
+			brand_id, bucket, prompt_id, model, provider, web_search_enabled, country, page_id, domain, citations, position_sum
 		)
 		SELECT ${keyColumns}, c.page_id, cp.domain, count(*)::int, sum(c.citation_index)::int
 		${brandRuns(brandId)}
@@ -221,7 +221,7 @@ async function insertSentimentQuoteRollup(
 	const confidence = sql`coalesce((${brandSentiment}->'sentimentProbabilities'->>${sentiment})::float8, 0)`;
 	const result = await tx.execute(sql`
 		INSERT INTO ${rollupSentimentQuotes} (
-			brand_id, bucket, prompt_id, model, provider, web_search_enabled, sentiment, run_id, confidence, created_at
+			brand_id, bucket, prompt_id, model, provider, web_search_enabled, country, sentiment, run_id, confidence, created_at
 		)
 		SELECT DISTINCT ON (${keyColumns}, ${sentiment})
 			${keyColumns}, ${sentiment}, pr.id, ${confidence}, pr.created_at

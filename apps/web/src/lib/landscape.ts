@@ -4,6 +4,7 @@
  * figure every headline shows. Shares are fractions of 1; position is an average place, 1 being named first.
  */
 import { carryForward } from "@/lib/chart-utils";
+import { locationSeriesKey } from "@/lib/location-series";
 import type { PromptModelDailyCompetitor, PromptModelDailyRuns } from "@/lib/rollup-read";
 import {
 	type AssessmentSums,
@@ -127,13 +128,18 @@ function observations(input: LandscapeInput): Map<string, Map<string, Map<string
 		return observation;
 	};
 	for (const row of input.runs) {
-		const observation = at(row.prompt_id, row.model, row.date);
+		const observation = at(locationSeriesKey(row.prompt_id, row.country), row.model, row.date);
 		observation.runs += row.runs;
 		observation.allMentions += row.brand_mentioned_runs + row.competitor_mentions;
 		addCounts(observation.companies, input.brand.name, row.brand_mentioned_runs, row);
 	}
 	for (const row of input.competitorRuns) {
-		addCounts(at(row.prompt_id, row.model, row.date).companies, row.competitor, row.runs, row);
+		addCounts(
+			at(locationSeriesKey(row.prompt_id, row.country), row.model, row.date).companies,
+			row.competitor,
+			row.runs,
+			row,
+		);
 	}
 	return byPrompt;
 }

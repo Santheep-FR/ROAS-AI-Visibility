@@ -1,7 +1,9 @@
 import { bdclient } from "@brightdata/sdk";
 import { getCredential } from "../../secrets";
+import { providerCountry } from "../../target-countries";
 import { extractCitationsFromBrightdata } from "../../text-extraction";
 import { configuredWhen, reportedWebQueries } from "../config";
+import { assertCountryTargeting } from "../country-targeting";
 import type { ModelConfig, Provider, ProviderOptions, ScrapeResult } from "../types";
 import { type Attempt, nonEmptyStrings, pollDelay, retryTransient, sleep } from "./scrape-shared";
 
@@ -17,6 +19,9 @@ const BD_DATASET_IDS: Record<string, string> = {
 	gemini: "gd_mbz66arm2mf9cu856y",
 	"google-ai-mode": "gd_mcswdt6z2elth3zqr2",
 };
+
+/** Dataset collectors whose trigger input accepts a country. Others stay unscoped. */
+const DATASET_COUNTRY_MODELS = new Set(["chatgpt", "gemini", "google-ai-mode"]);
 
 const BD_BASE_URL: Record<string, string> = {
 	chatgpt: "https://chatgpt.com/",
@@ -34,17 +39,19 @@ const BRIGHTDATA_REQUEST_URL = "https://api.brightdata.com/request";
 
 /**
  * Fetch Google's AI Overview through BrightData's SERP API. AI Overview is the
- * AI summary block on a normal results page, so we request a US-English Google
+ * AI summary block on a normal results page, so we request a Google
  * SERP as parsed JSON (`brd_json=1`) with `brd_ai_overview=2` — the flag that
  * makes BrightData surface the overview; without it AIO shows up in only a
  * fraction of SERPs. This runs through a serp zone (default `sdk_serp`, the zone
  * the BrightData SDK auto-provisions; override with BRIGHTDATA_SERP_ZONE), billed
  * to the same BRIGHTDATA_API_TOKEN — no dataset id or extra credential. The
- * parsed SERP carries an `ai_overview` object when Google shows one.
+ * parsed SERP carries an `ai_overview` object when Google shows one. A country
+ * replaces `gl`; `hl` stays `en`. An unscoped run keeps `gl=us`.
  */
-function runGoogleAiOverview(prompt: string): Promise<ScrapeResult> {
+function runGoogleAiOverview(prompt: string, country: string | null): Promise<ScrapeResult> {
 	const zone = process.env.BRIGHTDATA_SERP_ZONE ?? "sdk_serp";
-	const url = `https://www.google.com/search?q=${encodeURIComponent(prompt)}&brd_json=1&brd_ai_overview=2&gl=us&hl=en`;
+	const gl = country ? country.toLowerCase() : "us";
+	const url = `https://www.google.com/search?q=${encodeURIComponent(prompt)}&brd_json=1&brd_ai_overview=2&gl=${gl}&hl=en`;
 
 	return retryTransient(
 		() => attemptGoogleAiOverview(zone, url),
@@ -177,8 +184,10 @@ export const brightdata: Provider = {
 	},
 
 	async run(model: string, prompt: string, options?: ProviderOptions): Promise<ScrapeResult> {
+		const country = providerCountry(options?.country);
+		assertCountryTargeting({ model, provider: "brightdata", webSearch: options?.webSearch ?? false }, country);
 		if (model === AI_OVERVIEW_MODEL) {
-			return runGoogleAiOverview(prompt);
+			return runGoogleAiOverview(prompt, country);
 		}
 
 		const datasetId = options?.version ?? BD_DATASET_IDS[model];
@@ -194,7 +203,13 @@ export const brightdata: Provider = {
 		let snapshotId: string | undefined;
 		let consumed = false;
 		try {
-			snapshotId = await triggerSnapshot(datasetId, model, prompt, options?.webSearch ?? false);
+			snapshotId = await triggerSnapshot(
+				datasetId,
+				model,
+				prompt,
+				options?.webSearch ?? false,
+				DATASET_COUNTRY_MODELS.has(model) ? country : null,
+			);
 			await pollUntilReady(snapshotId);
 			const payload = await client.scrape.snapshot.fetch(snapshotId, { format: "json" });
 			consumed = true;
@@ -230,7 +245,13 @@ export const brightdata: Provider = {
 	},
 };
 
-async function triggerSnapshot(datasetId: string, model: string, prompt: string, webSearch: boolean): Promise<string> {
+async function triggerSnapshot(
+	datasetId: string,
+	model: string,
+	prompt: string,
+	webSearch: boolean,
+	country: string | null,
+): Promise<string> {
 	const response = await fetch(
 		`https://api.brightdata.com/datasets/v3/trigger?dataset_id=${datasetId}&notify=false&include_errors=true&format=json`,
 		{
@@ -246,6 +267,7 @@ async function triggerSnapshot(datasetId: string, model: string, prompt: string,
 					index: 1,
 					// ChatGPT is the only chatbot with a web search toggle.
 					...(model === "chatgpt" ? { web_search: webSearch } : {}),
+					...(country ? { country } : {}),
 				},
 			]),
 		},

@@ -11,7 +11,10 @@ import {
 	dailyRunCeiling,
 	defaultPlatformPicks,
 	dueToleranceMs,
+	expandTargetsByCountry,
 	isTargetDue,
+	type LastRunRow,
+	lastRunsByTargetKey,
 	type ResolveRunPlanInput,
 	resolvePromptRunPlan,
 	selectDueTargets,
@@ -495,6 +498,60 @@ describe("cadence enforcement", () => {
 			[targetKey(fresh.config), new Date(NOW.getTime() - 1 * 3600 * 1000)], // healthy, fresh
 		]);
 		expect(selectDueTargets([plan, fresh], lastRuns, NOW).map((t) => t.config.model)).toEqual(["chatgpt"]);
+	});
+});
+
+describe("country targets", () => {
+	const chatgpt = { model: "chatgpt", provider: "brightdata", webSearch: true };
+	const unscoped = { config: chatgpt, intervalHours: 6, replication: 5 };
+
+	it("keeps an empty country list as the single unscoped target", () => {
+		const targets = expandTargetsByCountry([unscoped], []);
+		expect(targets).toEqual([{ ...unscoped, country: null }]);
+		expect(targetKey(targets[0].config, targets[0].country)).toBe(targetKey(chatgpt));
+	});
+
+	it("gives US, GB and AU independent targets without changing replication or cadence", () => {
+		const targets = expandTargetsByCountry([unscoped], ["US", "gb", "AU", "US"]);
+		expect(targets.map((target) => target.country)).toEqual(["US", "GB", "AU"]);
+		expect(targets.every((target) => target.replication === 5 && target.intervalHours === 6)).toBe(true);
+		expect(new Set(targets.map((target) => targetKey(target.config, target.country))).size).toBe(3);
+	});
+
+	it("does not let a recent US run, or a null-country run, satisfy GB or AU", () => {
+		const targets = expandTargetsByCountry([unscoped], ["US", "GB", "AU"]);
+		const recent = new Date(NOW.getTime() - 60 * 60 * 1000);
+		const rows: LastRunRow[] = [
+			{ model: "chatgpt", provider: "brightdata", webSearchEnabled: true, country: null, lastRunAt: recent },
+			{ model: "chatgpt", provider: "brightdata", webSearchEnabled: true, country: "US", lastRunAt: recent },
+		];
+		const lastRuns = lastRunsByTargetKey(rows);
+		expect(lastRuns.get(targetKey(chatgpt))?.toISOString()).toBe(recent.toISOString());
+		expect(lastRuns.has(targetKey(chatgpt, "GB"))).toBe(false);
+
+		const due = selectDueTargets(targets, lastRuns, NOW);
+		expect(due.map((target) => target.country)).toEqual(["GB", "AU"]);
+		expect(due.every((target) => target.replication === 5)).toBe(true);
+	});
+
+	it("keeps a fresh null-country run on the unscoped cadence", () => {
+		const targets = expandTargetsByCountry([unscoped], []);
+		const lastRuns = lastRunsByTargetKey([
+			{
+				model: "chatgpt",
+				provider: "brightdata",
+				webSearchEnabled: true,
+				country: null,
+				lastRunAt: new Date(NOW.getTime() - 60 * 60 * 1000),
+			},
+		]);
+		expect(selectDueTargets(targets, lastRuns, NOW)).toEqual([]);
+	});
+
+	it("leaves the daily ceiling on the plan formula when countries are added", () => {
+		const entitlements = cloudEntitlements("pro");
+		expect(dailyRunCeiling(entitlements)).toBe(Math.ceil(1.5 * (150 * 4 * 4 + 20)));
+		expect(expandTargetsByCountry([unscoped], ["US", "GB", "AU"])).toHaveLength(3);
 	});
 });
 

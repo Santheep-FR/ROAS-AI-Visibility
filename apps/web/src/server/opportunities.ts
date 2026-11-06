@@ -22,8 +22,10 @@ import { categorizeDomain } from "@workspace/lib/citations/domain-lists";
 import { db } from "@workspace/lib/db/db";
 import { brandOpportunities, brands, competitors } from "@workspace/lib/db/schema";
 import { runStructuredCompletionPrompt } from "@workspace/lib/onboarding";
-import { desc, eq } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import { z } from "zod";
+import type { CountryScope } from "@/lib/analytics-sql";
+import { opportunitiesLocationKey } from "@/lib/country-filter";
 import { isBrandedPrompt } from "@/lib/prompt-tags";
 import {
 	getPerPromptCitationPages,
@@ -124,6 +126,10 @@ export interface ReportOpportunity extends Omit<RawReport["opportunities"][numbe
 }
 export interface OpportunitiesReport extends Omit<RawReport, "opportunities"> {
 	opportunities: ReportOpportunity[];
+	/** Set when the report was built for one configured country. Absent means unscoped. */
+	country?: string;
+	/** Set when the report was built for one market. Absent on country and unscoped reports. */
+	market?: string;
 }
 
 type OpportunitiesReason = "insufficient-data" | null;
@@ -249,6 +255,7 @@ async function loadDigestData(
 	timezone: string,
 	promptIds: string[],
 	windows: { r30: { fromDateStr: string; toDateStr: string }; r7: { fromDateStr: string; toDateStr: string } },
+	country: CountryScope,
 ) {
 	const scopeOf = (window: { fromDateStr: string; toDateStr: string }) => ({
 		brandId,
@@ -256,6 +263,7 @@ async function loadDigestData(
 		to: window.toDateStr,
 		timezone,
 		promptIds,
+		country,
 	});
 	const s30 = scopeOf(windows.r30);
 	const s7 = scopeOf(windows.r7);
@@ -394,7 +402,7 @@ function summarizePlatformVisibility(byModel: { model: string; runs: number; bra
 
 /** Assemble the deterministic digest text + the structured bits the server needs
  * to enrich the LLM output. Returns null if there isn't enough data. */
-async function buildDigest(brandId: string, timezoneParam: string): Promise<Digest | null> {
+async function buildDigest(brandId: string, timezoneParam: string, country: CountryScope): Promise<Digest | null> {
 	const timezone = resolveTimezone(timezoneParam);
 	const r30 = resolveLookbackRange("1m", timezone);
 	const r7 = resolveLookbackRange("1w", timezone);
@@ -411,6 +419,7 @@ async function buildDigest(brandId: string, timezoneParam: string): Promise<Dige
 		timezone,
 		promptIds,
 		{ r30, r7 },
+		country,
 	);
 
 	const totalRuns = run30.reduce((s, r) => s + r.runs, 0);
@@ -564,16 +573,38 @@ async function generateValidReport(prompt: string): Promise<{ report: RawReport;
 	return null;
 }
 
+function persistedReport(
+	report: OpportunitiesReport,
+	country: CountryScope,
+	market: string | null,
+): OpportunitiesReport {
+	if (market) return { ...report, market };
+	if (typeof country === "string") return { ...report, country };
+	return report;
+}
+
 /**
  * Generation is inline and synchronous — there is no queue, so a caller either
  * gets the current report or waits for the one it just caused. The freshness
  * gate is what bounds the spend.
  */
-export async function resolveOpportunities(brandId: string, timezone = "UTC"): Promise<OpportunitiesResponse> {
+export async function resolveOpportunities(
+	brandId: string,
+	timezone = "UTC",
+	country: CountryScope = null,
+	market: string | null = null,
+): Promise<OpportunitiesResponse> {
+	const locationKey = opportunitiesLocationKey(country, market);
 	const [latest] = await db
 		.select()
 		.from(brandOpportunities)
-		.where(eq(brandOpportunities.brandId, brandId))
+		.where(
+			and(
+				eq(brandOpportunities.brandId, brandId),
+				sql`coalesce(${brandOpportunities.report}->>'country', '') = ${locationKey.country}`,
+				sql`coalesce(${brandOpportunities.report}->>'market', '') = ${locationKey.market}`,
+			),
+		)
 		.orderBy(desc(brandOpportunities.createdAt))
 		.limit(1);
 	const lastEvaluatedAt = latest?.createdAt.toISOString() ?? null;
@@ -588,7 +619,7 @@ export async function resolveOpportunities(brandId: string, timezone = "UTC"): P
 	});
 	if (latest && isFresh) return serveStored();
 
-	const digest = await buildDigest(brandId, timezone);
+	const digest = await buildDigest(brandId, timezone, country);
 	if (!digest) {
 		if (latest) return serveStored();
 		return { report: null, reason: "insufficient-data", generatedFor: null, lastEvaluatedAt, model: null };
@@ -602,7 +633,8 @@ export async function resolveOpportunities(brandId: string, timezone = "UTC"): P
 		throw new Error("Failed to generate a valid opportunities report");
 	}
 
-	const report = enrichReport(generated.report, digest);
+	const enriched = enrichReport(generated.report, digest);
+	const report = persistedReport(enriched, country, market);
 	const [savedReport] = await db
 		.insert(brandOpportunities)
 		.values({ brandId, report, model: generated.model })

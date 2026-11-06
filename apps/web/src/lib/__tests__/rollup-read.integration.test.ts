@@ -51,7 +51,7 @@ function scope(
 	timezone: string,
 	rest: Partial<AnalyticsScope> = {},
 ): AnalyticsScope {
-	return { brandId, from, to, timezone, ...rest };
+	return { brandId, from, to, timezone, country: null, ...rest };
 }
 
 describe("mention totals", () => {
@@ -166,7 +166,14 @@ describe("daily visibility aggregate", () => {
 
 	it("carries each prompt's last observation across days it did not run", async () => {
 		const rows = await getVisibilityDailyAggregate(
-			{ brandId, from: "2026-03-01", to: "2026-03-05", timezone: "UTC", promptIds: [branded, unbranded, neverRan] },
+			{
+				brandId,
+				from: "2026-03-01",
+				to: "2026-03-05",
+				timezone: "UTC",
+				promptIds: [branded, unbranded, neverRan],
+				country: null,
+			},
 			[branded],
 		);
 
@@ -190,7 +197,14 @@ describe("daily visibility aggregate", () => {
 
 	it("keeps actual totals free of carried-forward values", async () => {
 		const rows = await getVisibilityDailyAggregate(
-			{ brandId, from: "2026-03-01", to: "2026-03-05", timezone: "UTC", promptIds: [branded, unbranded, neverRan] },
+			{
+				brandId,
+				from: "2026-03-01",
+				to: "2026-03-05",
+				timezone: "UTC",
+				promptIds: [branded, unbranded, neverRan],
+				country: null,
+			},
 			[branded],
 		);
 
@@ -213,7 +227,14 @@ describe("daily visibility aggregate", () => {
 
 	it("counts every prompt as non-branded when none are branded", async () => {
 		const rows = await getVisibilityDailyAggregate(
-			{ brandId, from: "2026-03-03", to: "2026-03-03", timezone: "UTC", promptIds: [branded, unbranded] },
+			{
+				brandId,
+				from: "2026-03-03",
+				to: "2026-03-03",
+				timezone: "UTC",
+				promptIds: [branded, unbranded],
+				country: null,
+			},
 			[],
 		);
 		expect(rows).toEqual([
@@ -450,7 +471,14 @@ describe("citation flow rows", () => {
 describe("query fan-out", () => {
 	let brandId: string;
 	let promptId: string;
-	const scope = () => ({ brandId, from: "2026-03-02", to: "2026-03-02", timezone: "UTC", promptIds: [promptId] });
+	const scope = () => ({
+		brandId,
+		from: "2026-03-02",
+		to: "2026-03-02",
+		timezone: "UTC",
+		promptIds: [promptId],
+		country: null,
+	});
 
 	beforeAll(async () => {
 		brandId = await brand();

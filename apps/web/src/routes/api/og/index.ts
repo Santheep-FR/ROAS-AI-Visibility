@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { extname } from "node:path";
 import { createFileRoute } from "@tanstack/react-router";
-import { DEFAULT_APP_NAME } from "@workspace/config/constants";
+import { DEFAULT_APP_ICON, DEFAULT_APP_NAME, ELMO_APP_NAME } from "@workspace/config/constants";
 import { getDeployment } from "@workspace/deployment";
 import { OG_FONTS } from "@workspace/og/fonts";
 import { renderOgPng } from "@workspace/og/rasterize";
@@ -69,10 +69,11 @@ export const Route = createFileRoute("/api/og/")({
 				const { branding } = deployment;
 
 				const appName = forceDefault ? DEFAULT_APP_NAME : branding.name;
+				const iconPath = forceDefault ? DEFAULT_APP_ICON : branding.icon;
 
 				let iconDataUri: string | undefined;
-				if (!forceDefault && appName !== DEFAULT_APP_NAME && branding.icon) {
-					iconDataUri = await fetchIconAsDataUri(branding.icon, branding.url, request.url);
+				if (appName !== ELMO_APP_NAME && iconPath) {
+					iconDataUri = await fetchIconAsDataUri(iconPath, branding.url, request.url);
 				}
 
 				const png = await renderOgPng(

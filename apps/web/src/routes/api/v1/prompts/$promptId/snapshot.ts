@@ -12,6 +12,7 @@ import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { ApiError, createApiHandler, withMethodGuard } from "@/lib/api/handler";
 import { requirePromptInScope } from "@/lib/api/scope";
+import { selectBrandLocation } from "@/lib/country-filter";
 import { getCitationUrlStats, getCompetitorTotals, getMentionTotals } from "@/lib/rollup-read";
 import { mentionQuality } from "@/lib/sentiment";
 
@@ -85,6 +86,13 @@ export const Route = createFileRoute("/api/v1/prompts/$promptId/snapshot")({
 						to: endDate,
 						timezone: "UTC",
 						promptIds: [prompt.id],
+						country: selectBrandLocation(
+							{
+								country: new URL(request.url).searchParams.get("country"),
+								market: new URL(request.url).searchParams.get("market"),
+							},
+							brand.targetCountries,
+						),
 					};
 					const [mentionData, topCompetitors, citationUrlStats] = await Promise.all([
 						getMentionTotals(scope),

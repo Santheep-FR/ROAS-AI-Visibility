@@ -44,6 +44,7 @@ import {
 	googleModuleTotals,
 	pageGoogleList,
 } from "@/lib/google-module";
+import { locationSeriesKey } from "@/lib/location-series";
 import { customRangeEnd, lookbackSchema } from "@/lib/lookback";
 import {
 	getPerPromptCitationDomains,
@@ -54,6 +55,7 @@ import {
 } from "@/lib/rollup-read";
 import { isRedditDomain, type Subreddit, summarizeSubreddits } from "@/lib/subreddits";
 import { resolveBrandLookbackDays } from "@/server/brand-window";
+import { resolveRequestedLocation } from "@/server/country-filter";
 import { parseTagFilter } from "@/server/prompt-resolution";
 
 type WhatsChangedUrl = { url: string; domain: string; count: number; promptCount: number; category: CitationCategory };
@@ -137,7 +139,14 @@ function buildClassTimeSeries<K extends string>(args: {
 	const keyedRows = args.rows.flatMap((row) => {
 		const resolved = resolveOwnedPageClass(row);
 		if (!resolved) return [];
-		return [{ prompt_id: row.prompt_id, date: String(row.date), key: args.keyFor(resolved), count: Number(row.count) }];
+		return [
+			{
+				prompt_id: locationSeriesKey(row.prompt_id, row.country),
+				date: String(row.date),
+				key: args.keyFor(resolved),
+				count: Number(row.count),
+			},
+		];
 	});
 
 	const smoothed = applyPerPromptKeyedLVCF(keyedRows, args.dateRange, args.cadenceHours, args.allKeys);
@@ -258,13 +267,16 @@ const citationFiltersSchema = z.object({
 	lookback: lookbackSchema.default("1w"),
 	tags: z.string().optional(),
 	model: z.string().optional(),
+	country: z.string().optional(),
+	market: z.string().optional(),
 });
 
 type CitationFilters = z.infer<typeof citationFiltersSchema>;
 
 /** All UTC, so the server's zone doesn't matter. */
 async function resolveCitationScope(data: CitationFilters) {
-	const days = await resolveBrandLookbackDays(data.brandId, data.lookback);
+	const country = await resolveRequestedLocation(data.brandId, data);
+	const days = await resolveBrandLookbackDays(data.brandId, data.lookback, { country });
 	const endDate = customRangeEnd(data.lookback);
 	const window = citationDateWindow(endDate ? new Date(`${endDate}T00:00:00Z`) : new Date(), days);
 
@@ -293,6 +305,7 @@ async function resolveCitationScope(data: CitationFilters) {
 		timezone: "UTC",
 		promptIds,
 		model: data.model,
+		country,
 	};
 	return {
 		days,

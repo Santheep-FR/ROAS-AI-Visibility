@@ -15,6 +15,7 @@ import {
 	type VariationModelCount,
 	VariationsList,
 } from "@/components/fanout-sections";
+import { CountryDropdown } from "@/components/filter-bar";
 import { ListPagination } from "@/components/list-pagination";
 import { LookbackSelector, useLookbackPeriod } from "@/components/lookback-selector";
 import { ProgressBarChart } from "@/components/progress-bar-chart";
@@ -122,7 +123,8 @@ function PromptHeader({
 						<h1 className="text-2xl font-semibold tracking-tight leading-tight break-words">{promptMeta?.value}</h1>
 					)}
 				</div>
-				<div className="shrink-0">
+				<div className="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
+					<CountryDropdown />
 					<LookbackSelector onLookbackChange={onLookbackChange} />
 				</div>
 			</div>
@@ -272,9 +274,12 @@ function PromptHistoryPage() {
 	if (statsError || runsError) {
 		return (
 			<div className="space-y-6">
-				<div className="flex justify-between items-start">
+				<div className="flex flex-wrap items-start justify-between gap-2">
 					<h1 className="text-3xl font-bold">Prompt Details</h1>
-					<LookbackSelector onLookbackChange={handleLookbackChange} />
+					<div className="flex flex-wrap items-center justify-end gap-1.5">
+						<CountryDropdown />
+						<LookbackSelector onLookbackChange={handleLookbackChange} />
+					</div>
 				</div>
 				<Card>
 					<CardContent className="pt-6">

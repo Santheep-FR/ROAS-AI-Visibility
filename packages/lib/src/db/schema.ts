@@ -16,6 +16,7 @@ import {
 	smallint,
 	text,
 	timestamp,
+	unique,
 	uniqueIndex,
 	uuid,
 } from "drizzle-orm/pg-core";
@@ -47,6 +48,11 @@ export const brands = pgTable(
 		onboarded: boolean("onboarded").default(false).notNull(),
 		delayOverrideHours: integer("delay_override_hours"),
 		enabledModels: text("enabled_models").array(),
+		/**
+		 * ISO 3166-1 alpha-2 codes this brand is tracked in. Empty keeps the
+		 * historical single unscoped run rather than implying a default country.
+		 */
+		targetCountries: text("target_countries").array().notNull().default([]),
 		/**
 		 * Analysis name -> the stamp this brand's run history was last reprocessed to.
 		 * Null for brands that predate stamping until the worker adopts today's stamps.
@@ -146,6 +152,11 @@ export const promptRuns = pgTable(
 		 * because nothing can re-derive it from `raw_output` yet.
 		 */
 		webQueries: text("web_queries").array().notNull().default([]),
+		/**
+		 * Country the run was collected in. Null on runs from before country
+		 * targeting, which must not be read as a particular country.
+		 */
+		country: text("country"),
 		createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
 	},
 	(table) => ({
@@ -358,8 +369,9 @@ export const secrets = pgTable("secrets", {
 /**
  * A function so each table gets its own column builders. `provider` is '' rather
  * than null because null key parts never compare equal, which would let a bucket
- * rebuild insert duplicates. Deleting a prompt cascades here, so no read has to
- * guard against rows that outlived theirs.
+ * rebuild insert duplicates. `country` stays null for an unscoped run; the unique
+ * constraint is NULLS NOT DISTINCT so those rows stay one group. Deleting a prompt
+ * cascades here, so no read has to guard against rows that outlived theirs.
  */
 const rollupKeyColumns = () => ({
 	brandId: text("brand_id").notNull(),
@@ -370,6 +382,7 @@ const rollupKeyColumns = () => ({
 	model: text("model").notNull(),
 	provider: text("provider").notNull().default(""),
 	webSearchEnabled: boolean("web_search_enabled").notNull(),
+	country: text("country"),
 });
 
 export const rollupPromptRuns = pgTable(
@@ -404,10 +417,17 @@ export const rollupPromptRuns = pgTable(
 		lastRunAt: timestamp("last_run_at", { withTimezone: true }).notNull(),
 	},
 	(table) => [
-		primaryKey({
-			name: "rollup_prompt_runs_pk",
-			columns: [table.brandId, table.bucket, table.promptId, table.model, table.provider, table.webSearchEnabled],
-		}),
+		unique("rollup_prompt_runs_pk")
+			.on(
+				table.brandId,
+				table.bucket,
+				table.promptId,
+				table.model,
+				table.provider,
+				table.webSearchEnabled,
+				table.country,
+			)
+			.nullsNotDistinct(),
 		index("rollup_prompt_runs_prompt_id_bucket_idx").on(table.promptId, table.bucket),
 	],
 ).enableRLS();
@@ -428,18 +448,18 @@ export const rollupCompetitorMentions = pgTable(
 		positionedRuns: integer("positioned_runs").notNull(),
 	},
 	(table) => [
-		primaryKey({
-			name: "rollup_competitor_mentions_pk",
-			columns: [
+		unique("rollup_competitor_mentions_pk")
+			.on(
 				table.brandId,
 				table.bucket,
 				table.promptId,
 				table.model,
 				table.provider,
 				table.webSearchEnabled,
+				table.country,
 				table.competitorName,
-			],
-		}),
+			)
+			.nullsNotDistinct(),
 		index("rollup_competitor_mentions_prompt_id_bucket_idx").on(table.promptId, table.bucket),
 	],
 ).enableRLS();
@@ -475,18 +495,18 @@ export const rollupCitationUrls = pgTable(
 		positionSum: integer("position_sum").notNull(),
 	},
 	(table) => [
-		primaryKey({
-			name: "rollup_citation_urls_pk",
-			columns: [
+		unique("rollup_citation_urls_pk")
+			.on(
 				table.brandId,
 				table.bucket,
 				table.promptId,
 				table.model,
 				table.provider,
 				table.webSearchEnabled,
+				table.country,
 				table.pageId,
-			],
-		}),
+			)
+			.nullsNotDistinct(),
 		index("rollup_citation_urls_prompt_id_bucket_idx").on(table.promptId, table.bucket),
 	],
 ).enableRLS();
@@ -528,18 +548,18 @@ export const rollupWebQueries = pgTable(
 		brandMentionedRuns: integer("brand_mentioned_runs").notNull(),
 	},
 	(table) => [
-		primaryKey({
-			name: "rollup_web_queries_pk",
-			columns: [
+		unique("rollup_web_queries_pk")
+			.on(
 				table.brandId,
 				table.bucket,
 				table.promptId,
 				table.model,
 				table.provider,
 				table.webSearchEnabled,
+				table.country,
 				table.query,
-			],
-		}),
+			)
+			.nullsNotDistinct(),
 		index("rollup_web_queries_prompt_id_bucket_idx").on(table.promptId, table.bucket),
 	],
 ).enableRLS();
@@ -558,18 +578,18 @@ export const rollupSentimentQuotes = pgTable(
 		createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
 	},
 	(table) => [
-		primaryKey({
-			name: "rollup_sentiment_quotes_pk",
-			columns: [
+		unique("rollup_sentiment_quotes_pk")
+			.on(
 				table.brandId,
 				table.bucket,
 				table.promptId,
 				table.model,
 				table.provider,
 				table.webSearchEnabled,
+				table.country,
 				table.sentiment,
-			],
-		}),
+			)
+			.nullsNotDistinct(),
 		index("rollup_sentiment_quotes_prompt_id_bucket_idx").on(table.promptId, table.bucket),
 	],
 ).enableRLS();

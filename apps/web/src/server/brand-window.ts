@@ -1,3 +1,4 @@
+import type { CountryScope } from "@/lib/analytics-sql";
 import { getDaysFromLookback } from "@/lib/chart-utils";
 import { type LookbackPeriod, parseCustomLookback } from "@/lib/lookback";
 import { getBrandEarliestRunDate } from "@/lib/rollup-read";
@@ -15,7 +16,7 @@ export async function resolveBrandWindow(
 	brandId: string,
 	lookback: LookbackPeriod,
 	timezoneParam: string,
-	options?: { now?: Date },
+	options?: { now?: Date; country?: CountryScope },
 ): Promise<BrandWindow> {
 	const timezone = resolveTimezone(timezoneParam);
 	const now = options?.now ?? new Date();
@@ -29,7 +30,7 @@ export async function resolveBrandWindow(
 	if (custom?.from) return { timezone, fromDateStr: custom.from, toDateStr };
 
 	// "all", and a custom range with an open start, begin at the brand's first run.
-	const earliest = await getBrandEarliestRunDate(brandId);
+	const earliest = await getBrandEarliestRunDate(brandId, options?.country ?? null);
 	// A brand with no runs gets an empty window rather than an open-ended one, so
 	// the charts draw a single day of nothing instead of a decade of it.
 	if (!earliest) return { timezone, fromDateStr: toDateStr, toDateStr };
@@ -43,7 +44,7 @@ export async function resolveBrandWindow(
 export async function resolveBrandLookbackDays(
 	brandId: string,
 	lookback: LookbackPeriod,
-	options?: { now?: Date },
+	options?: { now?: Date; country?: CountryScope },
 ): Promise<number> {
 	if (lookback !== "all" && !parseCustomLookback(lookback)) return getDaysFromLookback(lookback);
 	const { fromDateStr, toDateStr } = await resolveBrandWindow(brandId, lookback, "UTC", options);

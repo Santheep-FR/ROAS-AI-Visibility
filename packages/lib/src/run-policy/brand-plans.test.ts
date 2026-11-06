@@ -2,6 +2,7 @@ import { type Entitlements, resolveEntitlements, UNLIMITED_ENTITLEMENTS } from "
 import { formatScrapeTarget, parseScrapeTargets } from "@workspace/config/scrape-targets";
 import { describe, expect, it } from "vitest";
 import { type ResolveBrandPromptRunPlansInput, resolveBrandPromptRunPlans } from "./brand-plans";
+import { targetKey } from "./policy";
 
 const NOW = new Date("2026-08-05T12:00:00Z");
 
@@ -144,5 +145,34 @@ describe("resolveBrandPromptRunPlans", () => {
 		for (const prompt of prompts) {
 			expect(plans.get(prompt.id)?.targets).toHaveLength(1);
 		}
+	});
+
+	it("plans one unscoped target when the brand has no countries, and one per country otherwise", () => {
+		const prompts = [{ id: "p1", premiumModels: [] }];
+		const unscoped = resolveBrandPromptRunPlans(
+			input({
+				entitlements: UNLIMITED_ENTITLEMENTS,
+				prompts,
+				brand: { enabledModels: ["chatgpt"], delayOverrideHours: null, targetCountries: [] },
+			}),
+		);
+		const unscopedTargets = unscoped.get("p1")?.targets ?? [];
+		expect(unscopedTargets).toHaveLength(1);
+		const unscopedTarget = unscopedTargets[0];
+		if (!unscopedTarget) throw new Error("expected an unscoped target");
+		expect(unscopedTarget.country).toBeNull();
+		expect(targetKey(unscopedTarget.config, unscopedTarget.country)).toBe(targetKey(unscopedTarget.config));
+
+		const countries = resolveBrandPromptRunPlans(
+			input({
+				entitlements: UNLIMITED_ENTITLEMENTS,
+				prompts,
+				brand: { enabledModels: ["chatgpt"], delayOverrideHours: null, targetCountries: ["US", "GB", "AU"] },
+			}),
+		);
+		expect(countries.get("p1")?.targets.map((target) => target.country)).toEqual(["US", "GB", "AU"]);
+		expect(countries.get("p1")?.targets.every((target) => target.replication === unscopedTarget.replication)).toBe(
+			true,
+		);
 	});
 });

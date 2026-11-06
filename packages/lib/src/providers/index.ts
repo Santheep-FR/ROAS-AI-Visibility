@@ -13,6 +13,7 @@ import { stub } from "./registry/stub";
 import type { ModelConfig, Provider, ProviderAccess } from "./types";
 
 export { validateScrapeTargets } from "./config";
+export { assertCountryTargeting, COUNTRY_TARGETED_TARGETS, supportsCountryTargeting } from "./country-targeting";
 export { selectTargetsForBrand } from "./runner";
 export type {
 	ModelConfig,

@@ -97,7 +97,7 @@ beforeAll(async () => {
 		runIds[key] = run.id;
 	}
 	await rebuildRollups(brandId);
-	scope = { brandId, ...window, promptIds: [pricing, setup] };
+	scope = { brandId, ...window, promptIds: [pricing, setup], country: null };
 });
 
 afterAll(async () => {

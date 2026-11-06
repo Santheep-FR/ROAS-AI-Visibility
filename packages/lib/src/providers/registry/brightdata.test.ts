@@ -2,11 +2,14 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { extractRun } from "../../text-extraction";
 import { brightdata, extractWebQueries, readAnswer, storedRecord } from "./brightdata";
 
-const { cancelSnapshot } = vi.hoisted(() => ({ cancelSnapshot: vi.fn() }));
+const { cancelSnapshot, fetchSnapshot } = vi.hoisted(() => ({
+	cancelSnapshot: vi.fn(),
+	fetchSnapshot: vi.fn(),
+}));
 
 vi.mock("@brightdata/sdk", () => ({
 	bdclient: class {
-		scrape = { snapshot: { cancel: cancelSnapshot, fetch: vi.fn() } };
+		scrape = { snapshot: { cancel: cancelSnapshot, fetch: fetchSnapshot } };
 		close = vi.fn().mockResolvedValue(undefined);
 	},
 }));
@@ -131,5 +134,144 @@ describe("brightdata polling", () => {
 
 		expect(error.message).toMatch(/sd_stuck timed out/);
 		expect(cancelSnapshot).toHaveBeenCalledWith("sd_stuck");
+	});
+});
+
+const TRIGGER = "https://api.brightdata.com/datasets/v3/trigger";
+const DATASET_IDS = {
+	chatgpt: "gd_m7aof0k82r803d5bjm",
+	gemini: "gd_mbz66arm2mf9cu856y",
+	"google-ai-mode": "gd_mcswdt6z2elth3zqr2",
+} as const;
+
+function installCollector() {
+	vi.stubEnv("BRIGHTDATA_API_TOKEN", "test-token");
+	fetchSnapshot.mockResolvedValue({ answer_text: "Answer" });
+	const fetchMock = vi.fn(async (url: string, _init?: RequestInit) => {
+		const target = String(url);
+		if (target.includes("/datasets/v3/trigger")) return jsonResponse({ snapshot_id: "sd_country" });
+		if (target.includes("/datasets/v3/progress/")) return jsonResponse({ status: "ready" });
+		if (target === "https://api.brightdata.com/request") return jsonResponse({ ai_overview: {} });
+		return jsonResponse({ status: "ready" });
+	});
+	vi.stubGlobal("fetch", fetchMock);
+	return fetchMock;
+}
+
+function triggerCall(fetchMock: ReturnType<typeof installCollector>) {
+	const call = fetchMock.mock.calls.find(([url]) => String(url).includes("/datasets/v3/trigger"));
+	if (!call) throw new Error("expected a dataset trigger");
+	return { url: String(call[0]), body: JSON.parse(String(call[1]?.body)) as unknown[] };
+}
+
+describe("brightdata country", () => {
+	it("sends the country to ChatGPT, Gemini and Google AI Mode and keeps the snapshot flow", async () => {
+		const fetchMock = installCollector();
+
+		await brightdata.run("chatgpt", "best speakers", { webSearch: true, country: "gb" });
+		await brightdata.run("gemini", "best speakers", { webSearch: true, country: "GB" });
+		await brightdata.run("google-ai-mode", "best speakers", { webSearch: true, country: "AU" });
+
+		const triggers = fetchMock.mock.calls.filter(([url]) => String(url).includes("/datasets/v3/trigger"));
+		expect(triggers.map(([url]) => String(url))).toEqual([
+			`${TRIGGER}?dataset_id=${DATASET_IDS.chatgpt}&notify=false&include_errors=true&format=json`,
+			`${TRIGGER}?dataset_id=${DATASET_IDS.gemini}&notify=false&include_errors=true&format=json`,
+			`${TRIGGER}?dataset_id=${DATASET_IDS["google-ai-mode"]}&notify=false&include_errors=true&format=json`,
+		]);
+		expect(triggers.every(([, init]) => init?.method === "POST")).toBe(true);
+		expect(triggers.map(([, init]) => JSON.parse(String(init?.body)))).toEqual([
+			[{ url: "https://chatgpt.com/", prompt: "best speakers", index: 1, web_search: true, country: "GB" }],
+			[{ url: "https://gemini.google.com/", prompt: "best speakers", index: 1, country: "GB" }],
+			[{ url: "https://google.com/aimode", prompt: "best speakers", index: 1, country: "AU" }],
+		]);
+		const progressCalls = fetchMock.mock.calls.filter(([url]) =>
+			String(url).includes("/datasets/v3/progress/sd_country"),
+		);
+		expect(progressCalls).toHaveLength(3);
+		expect(fetchSnapshot).toHaveBeenCalledTimes(3);
+		expect(fetchSnapshot).toHaveBeenCalledWith("sd_country", { format: "json" });
+		expect(cancelSnapshot).not.toHaveBeenCalled();
+	});
+
+	it("leaves the trigger payload unchanged when the run has no country", async () => {
+		const fetchMock = installCollector();
+
+		await brightdata.run("chatgpt", "best speakers", { webSearch: true });
+		await brightdata.run("gemini", "best speakers", { webSearch: true, country: "  " });
+		await brightdata.run("google-ai-mode", "best speakers", { webSearch: true, country: "" });
+
+		expect(triggerCall(fetchMock).body).toEqual([
+			{ url: "https://chatgpt.com/", prompt: "best speakers", index: 1, web_search: true },
+		]);
+		const bodies = fetchMock.mock.calls
+			.filter(([url]) => String(url).includes("/datasets/v3/trigger"))
+			.map(([, init]) => JSON.parse(String(init?.body)));
+		expect(bodies[1]).toEqual([{ url: "https://gemini.google.com/", prompt: "best speakers", index: 1 }]);
+		expect(bodies[2]).toEqual([{ url: "https://google.com/aimode", prompt: "best speakers", index: 1 }]);
+		expect(JSON.stringify(bodies)).not.toContain("country");
+	});
+
+	it("rejects an invalid country before triggering, instead of collecting an unscoped answer", async () => {
+		const fetchMock = installCollector();
+
+		await expect(brightdata.run("chatgpt", "best speakers", { webSearch: true, country: "UK" })).rejects.toThrow(
+			/Invalid country code: UK/,
+		);
+		await expect(brightdata.run("gemini", "best speakers", { webSearch: true, country: "USA" })).rejects.toThrow(
+			/Invalid country code: USA/,
+		);
+
+		expect(fetchMock).not.toHaveBeenCalled();
+		expect(fetchSnapshot).not.toHaveBeenCalled();
+	});
+
+	it("does not drop the country when the trigger fails", async () => {
+		vi.stubEnv("BRIGHTDATA_API_TOKEN", "test-token");
+		const fetchMock = vi.fn(async (url: string, _init?: RequestInit) => {
+			if (String(url).includes("/datasets/v3/trigger")) return jsonResponse({ error: "no" }, 500);
+			return jsonResponse({ status: "ready" });
+		});
+		vi.stubGlobal("fetch", fetchMock);
+
+		await expect(brightdata.run("chatgpt", "best speakers", { webSearch: true, country: "GB" })).rejects.toThrow(
+			/trigger failed/,
+		);
+		expect(triggerCall(fetchMock).body).toEqual([
+			{ url: "https://chatgpt.com/", prompt: "best speakers", index: 1, web_search: true, country: "GB" },
+		]);
+		expect(fetchMock.mock.calls.filter(([url]) => String(url).includes("/datasets/v3/trigger"))).toHaveLength(1);
+	});
+
+	it("refuses a country-targeted Perplexity or Copilot run before any request", async () => {
+		const fetchMock = installCollector();
+
+		await expect(brightdata.run("perplexity", "best speakers", { webSearch: true, country: "GB" })).rejects.toThrow(
+			/perplexity:brightdata cannot collect a country-targeted run/,
+		);
+		await expect(brightdata.run("copilot", "best speakers", { webSearch: true, country: "GB" })).rejects.toThrow(
+			/copilot:brightdata cannot collect a country-targeted run/,
+		);
+		expect(fetchMock).not.toHaveBeenCalled();
+
+		await brightdata.run("perplexity", "best speakers", { webSearch: true });
+		expect(triggerCall(fetchMock).body).toEqual([
+			{ url: "https://www.perplexity.ai/", prompt: "best speakers", index: 1 },
+		]);
+	});
+
+	it("refuses a country-targeted Google AI Overview and keeps an unscoped one on gl=us", async () => {
+		const fetchMock = installCollector();
+
+		await expect(
+			brightdata.run("google-ai-overview", "best speakers", { webSearch: true, country: "GB" }),
+		).rejects.toThrow(/google-ai-overview:brightdata cannot collect a country-targeted run/);
+		expect(fetchMock).not.toHaveBeenCalled();
+
+		await brightdata.run("google-ai-overview", "best speakers", { webSearch: true });
+		const urls = fetchMock.mock.calls
+			.filter(([url]) => String(url) === "https://api.brightdata.com/request")
+			.map(([, init]) => JSON.parse(String(init?.body)).url as string);
+		expect(urls).toEqual([expect.stringContaining("gl=us&hl=en")]);
+		expect(fetchMock.mock.calls.some(([url]) => String(url).includes("/datasets/v3/trigger"))).toBe(false);
 	});
 });

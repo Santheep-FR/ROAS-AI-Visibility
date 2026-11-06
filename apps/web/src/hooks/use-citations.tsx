@@ -1,5 +1,6 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useResolvedBrandId } from "@/hooks/use-brand-id";
+import { useDashboardCountry } from "@/hooks/use-list-filters";
 import type { LookbackPeriod } from "@/lib/lookback";
 import {
 	getCitationDomainsFn,
@@ -47,9 +48,10 @@ export function useGoogleShopping(
 	query: GoogleListQuery,
 	enabled: boolean,
 ) {
+	const { country, market, ready } = useDashboardCountry();
 	return useQuery({
-		enabled,
-		queryKey: citationKeys.google(brandId, filters, query),
+		enabled: enabled && ready,
+		queryKey: [...citationKeys.google(brandId, filters, query), country, market],
 		queryFn: () =>
 			getGoogleShoppingFn({
 				data: {
@@ -57,6 +59,8 @@ export function useGoogleShopping(
 					lookback: filters?.lookback ?? "1w",
 					tags: filters?.tags?.join(","),
 					model: filters?.model,
+					country,
+					market,
 					...query,
 				},
 			}),
@@ -67,12 +71,20 @@ export function useGoogleShopping(
 	});
 }
 
-function filterParams(brandId: string, filters: CitationFilters | undefined, query: CitationListQuery) {
+function filterParams(
+	brandId: string,
+	filters: CitationFilters | undefined,
+	query: CitationListQuery,
+	country?: string,
+	market?: string,
+) {
 	return {
 		brandId,
 		lookback: filters?.lookback ?? "1w",
 		tags: filters?.tags?.join(","),
 		model: filters?.model,
+		country,
+		market,
 		search: query.search || undefined,
 		category: query.category === "all" ? undefined : query.category,
 		page: query.page,
@@ -81,12 +93,14 @@ function filterParams(brandId: string, filters: CitationFilters | undefined, que
 }
 
 export function useCitationUrls(brandId: string, filters: CitationFilters | undefined, query: CitationListQuery) {
+	const { country, market, ready } = useDashboardCountry();
 	return useQuery({
-		queryKey: citationKeys.urls(brandId, filters, query),
+		queryKey: [...citationKeys.urls(brandId, filters, query), country, market],
+		enabled: ready,
 		queryFn: () =>
 			getCitationUrlsFn({
 				data: {
-					...filterParams(brandId, filters, query),
+					...filterParams(brandId, filters, query, country, market),
 					pageType: query.pageType === "all" ? undefined : query.pageType,
 				},
 			}),
@@ -98,9 +112,11 @@ export function useCitationUrls(brandId: string, filters: CitationFilters | unde
 }
 
 export function useCitationDomains(brandId: string, filters: CitationFilters | undefined, query: CitationListQuery) {
+	const { country, market, ready } = useDashboardCountry();
 	return useQuery({
-		queryKey: citationKeys.domains(brandId, filters, query),
-		queryFn: () => getCitationDomainsFn({ data: filterParams(brandId, filters, query) }),
+		queryKey: [...citationKeys.domains(brandId, filters, query), country, market],
+		enabled: ready,
+		queryFn: () => getCitationDomainsFn({ data: filterParams(brandId, filters, query, country, market) }),
 		staleTime: 30_000,
 		refetchOnWindowFocus: true,
 		refetchInterval: 60_000,
@@ -110,9 +126,10 @@ export function useCitationDomains(brandId: string, filters: CitationFilters | u
 
 export function useCitations(brandId?: string, filters?: CitationFilters) {
 	const resolvedBrandId = useResolvedBrandId(brandId);
+	const { country, market, ready } = useDashboardCountry();
 
 	const query = useQuery({
-		queryKey: citationKeys.list(resolvedBrandId || "", filters),
+		queryKey: [...citationKeys.list(resolvedBrandId || "", filters), country, market],
 		queryFn: () =>
 			getCitationsFn({
 				data: {
@@ -120,9 +137,11 @@ export function useCitations(brandId?: string, filters?: CitationFilters) {
 					lookback: filters?.lookback ?? "1w",
 					tags: filters?.tags?.join(","),
 					model: filters?.model,
+					country,
+					market,
 				},
 			}),
-		enabled: !!resolvedBrandId,
+		enabled: !!resolvedBrandId && ready,
 		staleTime: 30_000,
 		refetchOnWindowFocus: true,
 		refetchInterval: 60_000,
@@ -139,8 +158,9 @@ export function useCitations(brandId?: string, filters?: CitationFilters) {
 
 export function useCitationFlow(brandId: string | undefined, filters: CitationFilters, domain: string | undefined) {
 	const resolvedBrandId = useResolvedBrandId(brandId);
+	const { country, market, ready } = useDashboardCountry();
 	return useQuery({
-		queryKey: [...citationKeys.all, resolvedBrandId || "", filters, "flow", domain] as const,
+		queryKey: [...citationKeys.all, resolvedBrandId || "", filters, "flow", country, market, domain] as const,
 		queryFn: () =>
 			getCitationFlowFn({
 				data: {
@@ -148,10 +168,12 @@ export function useCitationFlow(brandId: string | undefined, filters: CitationFi
 					lookback: filters.lookback ?? "1w",
 					tags: filters.tags?.join(","),
 					model: filters.model,
+					country,
+					market,
 					domain: domain!,
 				},
 			}),
-		enabled: !!resolvedBrandId && !!domain,
+		enabled: !!resolvedBrandId && !!domain && ready,
 		staleTime: 30_000,
 		refetchOnWindowFocus: true,
 		refetchInterval: 60_000,

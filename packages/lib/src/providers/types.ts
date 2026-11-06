@@ -20,6 +20,8 @@ export interface ScrapeResult {
 export interface ProviderOptions {
 	webSearch?: boolean;
 	version?: string;
+	/** ISO 3166-1 alpha-2 country for this run. Absent on the historical unscoped run. */
+	country?: string;
 }
 
 export interface StructuredResearchOptions<T> {

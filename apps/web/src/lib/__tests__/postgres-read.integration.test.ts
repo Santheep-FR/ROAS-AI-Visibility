@@ -63,7 +63,14 @@ describe("runs without a provider", () => {
 		const window = ["2026-03-02", "2026-03-02", "UTC"] as const;
 		expect(await countPromptRuns(promptId, ...window, "chatgpt")).toBe(1);
 		expect(await countPromptRuns(promptId, ...window, "chatgpt::premium")).toBe(1);
-		const scope = { brandId, from: "2026-03-02", to: "2026-03-02", timezone: "UTC", promptIds: [promptId] };
+		const scope = {
+			brandId,
+			from: "2026-03-02",
+			to: "2026-03-02",
+			timezone: "UTC",
+			promptIds: [promptId],
+			country: null,
+		};
 		const standard = await getResponseMatches({ ...scope, model: "chatgpt" }, 10, 0);
 		expect(standard.map((row) => row.provider)).toEqual([null]);
 	});

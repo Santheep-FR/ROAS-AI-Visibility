@@ -6,7 +6,7 @@ import titanOneFont from "@fontsource/titan-one/files/titan-one-latin-400-normal
 import { TanStackDevtools } from "@tanstack/react-devtools";
 import type { QueryClient } from "@tanstack/react-query";
 import { createRootRouteWithContext, HeadContent, Outlet, Scripts, useLocation } from "@tanstack/react-router";
-import { DEFAULT_APP_ICON, ELMO_THEME_COLOR } from "@workspace/config/constants";
+import { DEFAULT_APP_ICON, DEFAULT_APP_NAME, ELMO_APP_ICON, ELMO_THEME_COLOR } from "@workspace/config/constants";
 import type { MissingEnvVar } from "@workspace/config/env";
 import { isElmoHosted, legalUrl } from "@workspace/config/legal";
 import type { DeploymentMode } from "@workspace/config/types";
@@ -59,17 +59,16 @@ export const Route = createRootRouteWithContext<RouterContext>()({
 			});
 		}
 
-		const hasCustomIcon = Boolean(branding?.icon && branding.icon !== DEFAULT_APP_ICON);
-		const appName = branding?.name || "Elmo";
-		const themeColor = hasCustomIcon ? "#000000" : ELMO_THEME_COLOR;
+		const usesElmoMark = !branding?.icon || branding.icon === ELMO_APP_ICON;
+		const appName = branding?.name || DEFAULT_APP_NAME;
+		const themeColor = usesElmoMark ? ELMO_THEME_COLOR : "#000000";
 		const appUrl = branding?.url ? branding.url.replace(/\/$/, "") : undefined;
 
-		const title = `${appName} - AI Search Optimization`;
+		const title = appName;
 		const description = "Track and optimize your brand's visibility across AI models.";
-		// Don't pass `title` to /api/og — the renderer already shows the brand
-		// (Elmo logo or whitelabel icon + name), so a "Brand - AI Search Optimization"
-		// title would render redundantly. Pages that override og:image can supply
-		// a page-specific title via the query param.
+		// Don't pass `title` to /api/og — the renderer already shows the product
+		// name, so repeating it as the card headline would be redundant. Pages
+		// that override og:image can supply a page-specific title via the query param.
 		const ogImageParams = new URLSearchParams({ description });
 		const ogImagePath = `/api/og?${ogImageParams.toString()}`;
 		const ogImage = appUrl ? `${appUrl}${ogImagePath}` : ogImagePath;
@@ -124,19 +123,19 @@ export const Route = createRootRouteWithContext<RouterContext>()({
 				{ rel: "manifest", href: "/api/manifest" },
 				// Whitelabel uses its own icon URL for both favicon and iOS touch;
 				// Elmo default uses the committed SVG + opaque 180×180 PNG.
-				...(hasCustomIcon && branding?.icon
+				...(usesElmoMark
 					? [
-							{ rel: "icon", type: "image/png", href: branding.icon },
-							{ rel: "apple-touch-icon", href: branding.icon },
-						]
-					: [
 							// Icons live under /icons/ (not the root) so browsers' default
 							// probes for /favicon.ico and /apple-touch-icon.png 404 on
 							// whitelabel deployments instead of picking up Elmo assets.
-							{ rel: "icon", type: "image/svg+xml", href: "/icons/elmo-icon.svg" },
+							{ rel: "icon", type: "image/svg+xml", href: ELMO_APP_ICON },
 							{ rel: "icon", type: "image/png", sizes: "96x96", href: "/icons/elmo-icon-96.png" },
 							{ rel: "icon", type: "image/x-icon", href: "/icons/favicon.ico" },
 							{ rel: "apple-touch-icon", href: "/icons/apple-touch-icon.png" },
+						]
+					: [
+							{ rel: "icon", type: "image/png", href: branding?.icon || DEFAULT_APP_ICON },
+							{ rel: "apple-touch-icon", href: branding?.icon || DEFAULT_APP_ICON },
 						]),
 			],
 			scripts,
