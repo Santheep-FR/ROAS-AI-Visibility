@@ -34,10 +34,9 @@ export const Install: Story = {
 	},
 	play: async ({ canvasElement }) => {
 		const canvas = within(canvasElement);
-		await expect(await canvas.findByText("npx skills add elmohq/elmo")).toBeVisible();
-		await expect(canvas.getByRole("link", { name: "skills/aeo" })).toHaveAttribute(
-			"href",
-			"https://github.com/elmohq/elmo/tree/main/skills/aeo",
-		);
+		await expect(canvas.queryByText("npx skills add elmohq/elmo")).toBeNull();
+		await expect(canvas.queryByRole("link", { name: "skills/aeo" })).toBeNull();
+		await expect(canvasElement.querySelector('a[href*="elmohq.com"]')).toBeNull();
+		await expect(canvasElement.querySelector('a[href*="github.com/elmohq/elmo"]')).toBeNull();
 	},
 };

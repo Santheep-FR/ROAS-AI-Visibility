@@ -4,6 +4,7 @@ import type { FileRoutesById } from "@/routeTree.gen";
 // that quietly stops appearing.
 export const ORG_ROUTE_ID = "/_authed/app/org/$org" satisfies keyof FileRoutesById;
 export const BRAND_ROUTE_ID = "/_authed/app/org/$org/brand/$brand" satisfies keyof FileRoutesById;
+export const CLIENT_PORTAL_ROUTE_ID = "/client/_portal" satisfies keyof FileRoutesById;
 
 type LoaderDataOf<Id extends keyof FileRoutesById> = FileRoutesById[Id]["types"]["loaderData"];
 

@@ -10,7 +10,7 @@
  */
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { requireBrandSession } from "@/lib/auth/helpers";
+import { requireBrandReader } from "@/server/brand-reader.server";
 import type { FanoutAnalysis } from "@/lib/fanout-analysis";
 import { lookbackSchema } from "@/lib/lookback";
 import { getBrandQueryFanout } from "@/server/analytics-core";
@@ -60,7 +60,7 @@ export const getQueryFanoutFn = createServerFn({ method: "GET" })
 		}),
 	)
 	.handler(async ({ data }): Promise<QueryFanoutResponse> => {
-		await requireBrandSession(data.brandId);
+		await requireBrandReader(data.brandId);
 
 		const country = await resolveRequestedLocation(data.brandId, data);
 		const { timezone, fromDateStr, toDateStr } = await resolveBrandWindow(data.brandId, data.lookback, data.timezone, {

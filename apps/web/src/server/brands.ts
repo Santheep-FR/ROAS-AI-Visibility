@@ -29,6 +29,7 @@ import { isGroundedApiTarget, resolveProviderAccess, selectTargetsForBrand } fro
 import { defaultPlatformPicks, resolvePromptRunPlan } from "@workspace/lib/run-policy";
 import { and, eq, sql } from "drizzle-orm";
 import { z } from "zod";
+import { requireBrandReader } from "@/server/brand-reader.server";
 import {
 	requireAuthSession,
 	requireBrandOrganization,
@@ -192,20 +193,25 @@ async function getBrandWithPromptsFromDb(
 // Server Functions
 // ============================================================================
 
+/** What a client's dashboard shows of a brand; the rest is configuration that is not theirs to see. */
+function brandForClient<T extends BrandWithPrompts>(brand: T): T {
+	return { ...brand, organizationId: "", enabledModels: null, analysisVersions: null };
+}
+
 /**
  * Get a single brand by ID
  */
 export const getBrand = createServerFn({ method: "GET" })
 	.validator(z.object({ brandId: z.string() }))
 	.handler(async ({ data }) => {
-		await requireBrandSession(data.brandId);
+		const reader = await requireBrandReader(data.brandId);
 
 		const brand = await getBrandWithPromptsFromDb(data.brandId);
 		if (!brand) {
 			throw new Error("Brand not found");
 		}
 
-		return brand;
+		return reader.kind === "client" ? brandForClient(brand) : brand;
 	});
 
 /**
@@ -410,7 +416,7 @@ export const updateBrandFn = createServerFn({ method: "POST" })
 export const getCompetitors = createServerFn({ method: "GET" })
 	.validator(z.object({ brandId: z.string() }))
 	.handler(async ({ data }) => {
-		await requireBrandSession(data.brandId);
+		await requireBrandReader(data.brandId);
 
 		return db.query.competitors.findMany({
 			where: eq(competitors.brandId, data.brandId),

@@ -8,3 +8,8 @@ export function useOrganizationParams(): { org: string } {
 export function useBrandParams(): { org: string; brand: string } {
 	return useParams({ from: BRAND_ROUTE_ID });
 }
+
+/** Undefined outside the administrator's brand dashboard, where there is no settings area to link to. */
+export function useOptionalBrandParams(): { org: string; brand: string } | undefined {
+	return useParams({ from: BRAND_ROUTE_ID, shouldThrow: false });
+}

@@ -22,6 +22,7 @@ import { initClarity } from "@/lib/clarity";
 import { rootConfigQuery } from "@/lib/config/queries";
 import { initCrisp } from "@/lib/crisp";
 import { initAnalytics } from "@/lib/posthog";
+import { isClientPortalPath } from "@/lib/share/portal-headers";
 import type { PublicClientConfig } from "@/server/config";
 import appCss from "../styles.css?url";
 
@@ -46,11 +47,12 @@ const CLOUD_AD_PAGE_VIEW_PATHS = new Set(["/auth/register", "/choose-plan"]);
 export const Route = createRootRouteWithContext<RouterContext>()({
 	notFoundComponent: NotFoundPage,
 	beforeLoad: ({ context }) => context.queryClient.ensureQueryData(rootConfigQuery),
-	head: ({ match }) => {
+	head: ({ match, matches }) => {
 		const branding = match.context?.clientConfig?.branding;
 		const analytics = match.context?.clientConfig?.analytics;
 		const scripts = [];
-		if (analytics?.plausibleDomain) {
+		const inClientPortal = isClientPortalPath(matches.at(-1)?.pathname ?? "");
+		if (analytics?.plausibleDomain && !inClientPortal) {
 			scripts.push({
 				src: "/api/plausible/js/script",
 				defer: true,
@@ -153,8 +155,12 @@ function RootComponent() {
 	// Null until the browser resolves it — the time-zone fallback would read the
 	// server's own zone during SSR.
 	const [consentRequired, setConsentRequired] = useState<boolean | null>(null);
+	const pathname = useLocation({ select: (location) => location.pathname });
+	// A client's dashboard is private to them: no analytics, session recording, ad tags or chat widget.
+	const inClientPortal = isClientPortalPath(pathname);
 
 	useEffect(() => {
+		if (inClientPortal) return;
 		const required = asksForConsent ? isConsentRequired(consentRegion ?? null) : false;
 		if (asksForConsent) setConsentRequired(required);
 
@@ -166,17 +172,17 @@ function RootComponent() {
 		return () => {
 			for (const stop of stops) stop?.();
 		};
-	}, [posthogKey, clarityProjectId, asksForConsent, consentRegion]);
+	}, [posthogKey, clarityProjectId, asksForConsent, consentRegion, inClientPortal]);
 
-	const pathname = useLocation({ select: (location) => location.pathname });
 	useEffect(() => {
+		if (inClientPortal) return;
 		if (mode === "demo" || (mode === "cloud" && CLOUD_AD_PAGE_VIEW_PATHS.has(pathname))) trackAdPageView(pathname);
-	}, [mode, pathname]);
+	}, [mode, pathname, inClientPortal]);
 
 	useEffect(() => {
-		if (!clientConfig) return;
+		if (!clientConfig || inClientPortal) return;
 		initCrisp(clientConfig.analytics?.crispWebsiteId, clientConfig.mode);
-	}, [clientConfig]);
+	}, [clientConfig, inClientPortal]);
 
 	// Only swap in the missing-env page once we actually know env is invalid —
 	// envValidation is absent while a navigation's root beforeLoad is in flight.
@@ -201,7 +207,7 @@ function RootComponent() {
 			</head>
 			<body className="font-sans antialiased">
 				<Outlet />
-				{asksForConsent && consentRequired !== null && (
+				{asksForConsent && !inClientPortal && consentRequired !== null && (
 					<CookieConsentBanner consentRequired={consentRequired} policyHref={legalUrl("cookies")} />
 				)}
 				<TanStackDevtools plugins={[queryDevtools]} />

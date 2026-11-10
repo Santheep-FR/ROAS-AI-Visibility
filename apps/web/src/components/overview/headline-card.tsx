@@ -1,11 +1,10 @@
 import { IconArrowDownRight, IconArrowUpRight, IconInfoCircle } from "@tabler/icons-react";
-import { Link } from "@tanstack/react-router";
 import { Card, CardContent } from "@workspace/ui/components/card";
 import { Skeleton } from "@workspace/ui/components/skeleton";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@workspace/ui/components/tooltip";
 import { cn } from "@workspace/ui/lib/utils";
 import { Area, AreaChart, Tooltip as ChartTooltip, ResponsiveContainer, YAxis } from "recharts";
-import { useBrandParams } from "@/hooks/use-route-params";
+import { DashboardPageLink } from "@/components/dashboard-link";
 import { formatShortDate } from "@/lib/chart-utils";
 import { type LandscapeMetric, lowerIsBetter } from "@/lib/landscape";
 import { GRADE_STYLES, type Grade, METRIC_META } from "@/lib/overview-metrics";
@@ -59,14 +58,12 @@ export function HeadlineCard({
 	loading: boolean;
 }) {
 	const meta = METRIC_META[metric];
-	const params = useBrandParams();
 	const grade: Grade | null = card?.value == null ? null : meta.grade(card.value, rank);
 	const style = grade ? GRADE_STYLES[grade] : null;
 	return (
 		// The whole card leads to the measure's page; the chart's tooltip still works on hover.
-		<Link
-			to={meta.page}
-			params={params}
+		<DashboardPageLink
+			page={meta.page}
 			aria-label={`${meta.label}: view details`}
 			className="group block rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
 		>
@@ -140,6 +137,6 @@ export function HeadlineCard({
 					)}
 				</div>
 			</Card>
-		</Link>
+		</DashboardPageLink>
 	);
 }

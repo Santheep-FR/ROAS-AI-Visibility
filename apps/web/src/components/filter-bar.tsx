@@ -1,5 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
-import { useSearch } from "@tanstack/react-router";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { dashboardMarketGroups, ungroupedConfiguredCountries } from "@workspace/lib/markets";
 import { ModelIcon } from "@workspace/ui/brand/model-icon";
 import { Button } from "@workspace/ui/components/button";
@@ -24,7 +23,6 @@ import { MarketCoverageIndicator } from "@/components/market-coverage-indicator"
 import { useBrand } from "@/hooks/use-brands";
 import { getDefaultLookbackPeriod } from "@/lib/chart-utils";
 import { type LookbackPeriod, parseCustomLookback } from "@/lib/lookback";
-import { BRAND_ROUTE_ID } from "@/lib/route-subject";
 
 export { ALL_MODELS_VALUE } from "@workspace/config/model-filter";
 
@@ -35,7 +33,7 @@ import { ALL_MODELS_VALUE, iconIdForModelFilter, labelForModelFilter } from "@wo
 // others, and write through `useFilterNavigate` (replace, no scroll reset).
 // The router commits search updates synchronously within the interaction, so
 // the URL itself is the authoritative filter state.
-import { coerceLookback, joinTags, splitTags, useFilterNavigate } from "@/hooks/use-list-filters";
+import { coerceLookback, joinTags, splitTags, useBrandFilterSearch, useFilterNavigate } from "@/hooks/use-list-filters";
 import { dashboardSelection, locationSearchFromRadio } from "@/lib/country-filter";
 import { describeMarketCoverage, marketCoverageQueryKey } from "@/lib/market-coverage";
 import { getAvailableModels, groupTrackedTargets, type TrackedTarget } from "@/lib/model-filter";
@@ -104,7 +102,7 @@ function ModelDropdown({ trackedTargets }: { trackedTargets: TrackedTarget[] }) 
 	const defaultModel = availableModels.includes(ALL_MODELS_VALUE)
 		? ALL_MODELS_VALUE
 		: (availableModels[0] ?? ALL_MODELS_VALUE);
-	const urlModel = useSearch({ from: BRAND_ROUTE_ID, select: (s) => s.model });
+	const urlModel = useBrandFilterSearch((s) => s.model);
 	const setFilters = useFilterNavigate();
 	// If the URL has a model that isn't valid for this brand (e.g. stale deep
 	// link after a deployment change), fall back to the default rather than
@@ -161,8 +159,8 @@ const MARKET_PREFIX = "market:";
 export function CountryDropdown() {
 	const { data: brand } = useBrand();
 	const countries = brand?.targetCountries ?? [];
-	const urlCountry = useSearch({ from: BRAND_ROUTE_ID, select: (search) => search.country });
-	const urlMarket = useSearch({ from: BRAND_ROUTE_ID, select: (search) => search.market });
+	const urlCountry = useBrandFilterSearch((search) => search.country);
+	const urlMarket = useBrandFilterSearch((search) => search.market);
 	const setFilters = useFilterNavigate();
 	const groups = dashboardMarketGroups(countries);
 	const otherCountries = ungroupedConfiguredCountries(countries);
@@ -172,12 +170,20 @@ export function CountryDropdown() {
 
 	if (countries.length === 0) return null;
 
+	// One flex group so the region control and country-coverage control stay on
+	// the same row (and wrap together) whether this sits alone on Opportunities
+	// or inside the shared FilterBar.
 	return (
-		<>
+		<div className="flex min-w-0 max-w-full flex-wrap items-center gap-1.5">
 			<DropdownMenu>
 				<DropdownMenuTrigger
 					render={
-						<FilterTriggerButton icon={<Globe className="size-3.5" />} label={label} active={selected !== UNSCOPED} />
+						<FilterTriggerButton
+							icon={<Globe className="size-3.5" />}
+							label={label}
+							active={selected !== UNSCOPED}
+							className="shrink-0"
+						/>
 					}
 				/>
 				<DropdownMenuContent align="start" className="max-h-96 w-64 overflow-y-auto">
@@ -218,15 +224,15 @@ export function CountryDropdown() {
 				</DropdownMenuContent>
 			</DropdownMenu>
 			{selection.market && brand ? <MarketCoverage brandId={brand.id} market={selection.market} /> : null}
-		</>
+		</div>
 	);
 }
 
 function MarketCoverage({ brandId, market }: { brandId: string; market: string }) {
-	const lookback = useSearch({ from: BRAND_ROUTE_ID, select: (search) => search.lookback });
-	const model = useSearch({ from: BRAND_ROUTE_ID, select: (search) => search.model });
-	const tags = useSearch({ from: BRAND_ROUTE_ID, select: (search) => search.tags });
-	const search = useSearch({ from: BRAND_ROUTE_ID, select: (search) => search.q });
+	const lookback = useBrandFilterSearch((search) => search.lookback);
+	const model = useBrandFilterSearch((search) => search.model);
+	const tags = useBrandFilterSearch((search) => search.tags);
+	const search = useBrandFilterSearch((search) => search.q);
 	const requestedLookback = coerceLookback(lookback, "1m");
 	const coverage = useQuery({
 		queryKey: marketCoverageQueryKey({
@@ -250,6 +256,9 @@ function MarketCoverage({ brandId, market }: { brandId: string; market: string }
 				},
 			}),
 		staleTime: 30_000,
+		// Keep the prior region's control mounted while the next one loads so the
+		// two header dropdowns do not jump apart on every region switch.
+		placeholderData: keepPreviousData,
 	});
 	const data = coverage.data;
 	if (!data || data.configured.length === 0) return null;
@@ -263,7 +272,7 @@ function MarketCoverage({ brandId, market }: { brandId: string; market: string }
 function LookbackDropdown() {
 	const { data: brand } = useBrand();
 	const defaultLookback = useMemo(() => getDefaultLookbackPeriod(brand?.earliestDataDate), [brand?.earliestDataDate]);
-	const urlLookback = useSearch({ from: BRAND_ROUTE_ID, select: (s) => s.lookback });
+	const urlLookback = useBrandFilterSearch((s) => s.lookback);
 	const setFilters = useFilterNavigate();
 	const selected = coerceLookback(urlLookback, defaultLookback);
 
@@ -294,7 +303,7 @@ function LookbackDropdown() {
 // ------------------------------------------------------------------
 
 function TagsDropdown({ availableTags }: { availableTags: readonly string[] }) {
-	const urlTags = useSearch({ from: BRAND_ROUTE_ID, select: (s) => s.tags });
+	const urlTags = useBrandFilterSearch((s) => s.tags);
 	const setFilters = useFilterNavigate();
 	const selected = useMemo(() => splitTags(urlTags), [urlTags]);
 
@@ -377,7 +386,7 @@ function SearchInput({
 	placeholder?: string;
 	searching?: boolean;
 }) {
-	const urlValue = useSearch({ from: BRAND_ROUTE_ID, select: (s) => s.q });
+	const urlValue = useBrandFilterSearch((s) => s.q);
 	const setFilters = useFilterNavigate();
 	const value = urlValue ?? "";
 
@@ -450,8 +459,8 @@ function SearchInput({
 // ------------------------------------------------------------------
 
 function ResultCount({ count, total }: { count: number | undefined; total?: number }) {
-	const tags = useSearch({ from: BRAND_ROUTE_ID, select: (s) => s.tags });
-	const q = useSearch({ from: BRAND_ROUTE_ID, select: (s) => s.q });
+	const tags = useBrandFilterSearch((s) => s.tags);
+	const q = useBrandFilterSearch((s) => s.q);
 	const active = Boolean(tags) || Boolean(q);
 	if (!active || count === undefined) return null;
 	const showTotal = total !== undefined && total !== count;

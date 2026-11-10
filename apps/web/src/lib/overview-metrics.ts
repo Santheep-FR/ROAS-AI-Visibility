@@ -1,3 +1,4 @@
+import type { DashboardPage } from "@/components/dashboard-link";
 import type { LandscapeMetric } from "@/lib/landscape";
 
 export type Grade = "good" | "fair" | "poor";
@@ -12,10 +13,7 @@ export interface MetricMeta {
 	formatChange: (change: number) => string;
 	/** `rank` is the brand's place among the tracked companies on this measure. */
 	grade: (value: number, rank: number) => Grade;
-	page:
-		| "/app/org/$org/brand/$brand/visibility"
-		| "/app/org/$org/brand/$brand/share-of-voice"
-		| "/app/org/$org/brand/$brand/sentiment";
+	page: Extract<DashboardPage, "visibility" | "share-of-voice" | "sentiment">;
 }
 
 const percent = (value: number) => `${Math.round(value * 100)}%`;
@@ -31,7 +29,7 @@ export const METRIC_META: Record<LandscapeMetric, MetricMeta> = {
 		format: percent,
 		formatChange: points,
 		grade: (value) => (value > 0.75 ? "good" : value > 0.45 ? "fair" : "poor"),
-		page: "/app/org/$org/brand/$brand/visibility",
+		page: "visibility",
 	},
 	share: {
 		label: "Share of Voice",
@@ -42,7 +40,7 @@ export const METRIC_META: Record<LandscapeMetric, MetricMeta> = {
 		formatChange: points,
 		// A raw share depends on how many competitors are tracked, so it's judged by standing instead.
 		grade: (_value, rank) => (rank === 1 ? "good" : rank <= 3 ? "fair" : "poor"),
-		page: "/app/org/$org/brand/$brand/share-of-voice",
+		page: "share-of-voice",
 	},
 	sentiment: {
 		label: "Sentiment",
@@ -52,7 +50,7 @@ export const METRIC_META: Record<LandscapeMetric, MetricMeta> = {
 		formatChange: (change) => `${Math.abs(Math.round(change * 100))}`,
 		// Neutral answers alone score 50: fair, since only criticism outweighing praise is poor.
 		grade: (value) => (value >= 0.65 ? "good" : value >= 0.5 ? "fair" : "poor"),
-		page: "/app/org/$org/brand/$brand/sentiment",
+		page: "sentiment",
 	},
 	position: {
 		label: "Position",
@@ -61,7 +59,7 @@ export const METRIC_META: Record<LandscapeMetric, MetricMeta> = {
 		format: (value) => value.toFixed(1),
 		formatChange: (change) => Math.abs(change).toFixed(1),
 		grade: (value) => (value <= 1.5 ? "good" : value <= 2.5 ? "fair" : "poor"),
-		page: "/app/org/$org/brand/$brand/visibility",
+		page: "visibility",
 	},
 };
 

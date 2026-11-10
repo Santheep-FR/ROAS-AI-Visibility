@@ -3,6 +3,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@work
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@workspace/ui/components/input-group";
 import { Separator } from "@workspace/ui/components/separator";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@workspace/ui/components/tooltip";
+import { useIsClientPortal } from "@/hooks/use-client-portal";
 import { UnderlineTabs } from "@/components/citations/shared";
 import { TrackDomainPopover } from "@/components/citations/track-domain-popover";
 import type { CitationData, CitationDomainItem, CitationListControls } from "@/components/citations/types";
@@ -29,6 +30,8 @@ export function TopDomainsCard({
 	onCompetitorAdded?: () => void;
 	onDomainSelect?: (domain: string) => void;
 }) {
+	const isClientPortal = useIsClientPortal();
+
 	return (
 		<Card className="gap-4">
 			<CardHeader>
@@ -80,7 +83,7 @@ export function TopDomainsCard({
 								onClick: onDomainSelect ? () => onDomainSelect(domain.domain) : undefined,
 								tooltip: onDomainSelect ? "See which of its pages engines cite, in Citation Flow" : undefined,
 								action:
-									domain.category === "other" && brandId && competitors ? (
+									domain.category === "other" && brandId && competitors && !isClientPortal ? (
 										<TrackDomainPopover
 											domain={domain.domain}
 											brandId={brandId}

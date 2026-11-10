@@ -4,6 +4,7 @@
  * database into the client graph.
  */
 
+import { isOrgAdminRole } from "@workspace/config/roles";
 import { getDeployment } from "@workspace/deployment";
 import { db } from "@workspace/lib/db/db";
 import { brands } from "@workspace/lib/db/schema";
@@ -59,5 +60,6 @@ export async function summarizeOrganizations(orgs: UserOrganization[]): Promise<
 			.map(({ id, slug, name, website, onboarded }) => ({ id, slug, name, website, onboarded }))
 			.sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id)),
 		brandCreation: creation.get(org.id) ?? NOT_OFFERED,
+		isOrgAdmin: isOrgAdminRole(org.role),
 	}));
 }

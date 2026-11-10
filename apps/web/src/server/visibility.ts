@@ -4,7 +4,7 @@ import { db } from "@workspace/lib/db/db";
 import { brands, competitors } from "@workspace/lib/db/schema";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
-import { requireBrandSession } from "@/lib/auth/helpers";
+import { requireBrandReader } from "@/server/brand-reader.server";
 import { type ProcessedBatchChartDataPoint, toBatchChartData } from "@/lib/chart-utils";
 import { type LookbackPeriod, lookbackSchema } from "@/lib/lookback";
 import { getPerPromptDailyCompetitors, getPerPromptDailyRuns } from "@/lib/rollup-read";
@@ -63,7 +63,7 @@ export const getBatchChartDataFn = createServerFn({ method: "GET" })
 		}),
 	)
 	.handler(async ({ data }): Promise<BatchChartDataResponse> => {
-		await requireBrandSession(data.brandId);
+		await requireBrandReader(data.brandId);
 
 		const country = await resolveRequestedLocation(data.brandId, data);
 		const { timezone, fromDateStr, toDateStr } = await resolveBrandWindow(data.brandId, data.lookback, data.timezone, {
@@ -142,7 +142,7 @@ export const getFilteredVisibilityFn = createServerFn({ method: "GET" })
 		}),
 	)
 	.handler(async ({ data }): Promise<FilteredVisibilityResponse> => {
-		await requireBrandSession(data.brandId);
+		await requireBrandReader(data.brandId);
 
 		const country = await resolveRequestedLocation(data.brandId, data);
 		const lookback = data.lookback;

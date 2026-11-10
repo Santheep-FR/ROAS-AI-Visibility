@@ -3,6 +3,7 @@ import { wrapFetchWithSentry } from "@sentry/tanstackstart-react";
 import handler, { createServerEntry } from "@tanstack/react-start/server-entry";
 import { startCredentialRefresh } from "@workspace/lib/secrets";
 import { AD_TAG_CSP } from "@workspace/ui/lib/ad-tags";
+import { CLIENT_PORTAL_HEADERS, isClientPortalPath } from "@/lib/share/portal-headers";
 
 // Not awaited: the app has to serve sign-in and settings whether or not the
 // credential store is reachable.
@@ -43,9 +44,14 @@ const SECURITY_HEADERS: Record<string, string> = {
 	"Permissions-Policy": "camera=(), microphone=(), geolocation=(), payment=(), usb=(), browsing-topics=()",
 };
 
-function addSecurityHeaders(response: Response): Response {
+function addSecurityHeaders(request: Request, response: Response): Response {
 	for (const [key, value] of Object.entries(SECURITY_HEADERS)) {
+		// Share links carry a secret in the URL, so their handler may withhold the Referer entirely.
+		if (key === "Referrer-Policy" && response.headers.get(key) === "no-referrer") continue;
 		response.headers.set(key, value);
+	}
+	if (isClientPortalPath(new URL(request.url).pathname)) {
+		for (const [key, value] of Object.entries(CLIENT_PORTAL_HEADERS)) response.headers.set(key, value);
 	}
 	return response;
 }
@@ -54,7 +60,7 @@ export default createServerEntry(
 	wrapFetchWithSentry({
 		async fetch(request: Request) {
 			const response = await handler.fetch(request);
-			return addSecurityHeaders(response);
+			return addSecurityHeaders(request, response);
 		},
 	}),
 );

@@ -5,7 +5,6 @@ import { useBrand } from "@/hooks/use-brands";
 import { getDefaultLookbackPeriod } from "@/lib/chart-utils";
 import { dashboardSelection } from "@/lib/country-filter";
 import { type LookbackPeriod, lookbackSchema } from "@/lib/lookback";
-import { BRAND_ROUTE_ID } from "@/lib/route-subject";
 
 /** The shared dashboard filter params. Validated once at the `$brand` layout
  *  route (`validateSearch: validateBrandFilterSearch`) so every child route
@@ -56,6 +55,15 @@ export function coerceLookback(raw: string | null | undefined, fallback: Lookbac
 	return parsed.success ? parsed.data : fallback;
 }
 
+/** Read side of the filter URL state, for the admin brand route and the client portal alike. */
+export function useBrandFilterSearch<T>(select: (search: BrandFilterSearch) => T): T {
+	const selected: unknown = useSearch({
+		strict: false,
+		select: (search: unknown) => select(search as BrandFilterSearch),
+	} as never);
+	return selected as T;
+}
+
 /** Write side of the filter URL state: one router navigation per interaction
  *  (`replace`, no scroll reset, so filter clicks never grow history or jump
  *  the page). Setting a key to `undefined` removes it from the URL — pass
@@ -86,7 +94,7 @@ export function useListFilters() {
 	const { data: brand } = useBrand();
 	const defaultLookback = useMemo(() => getDefaultLookbackPeriod(brand?.earliestDataDate), [brand?.earliestDataDate]);
 
-	const urlFilters: BrandFilterSearch = useSearch({ from: BRAND_ROUTE_ID });
+	const urlFilters = useBrandFilterSearch((search) => search);
 	const setFilters = useFilterNavigate();
 	const { country: selectedCountry, market: selectedMarket } = useDashboardCountry();
 	const country = selectedCountry ?? null;
@@ -122,8 +130,8 @@ export function useSelectedCountry(): string | undefined {
  * configured countries are still loading, so a query does not run against unscoped rows first.
  */
 export function useDashboardCountry(): { country: string | undefined; market: string | undefined; ready: boolean } {
-	const rawCountry = useSearch({ from: BRAND_ROUTE_ID, select: (search) => search.country });
-	const rawMarket = useSearch({ from: BRAND_ROUTE_ID, select: (search) => search.market });
+	const rawCountry = useBrandFilterSearch((search) => search.country);
+	const rawMarket = useBrandFilterSearch((search) => search.market);
 	const { data: brand, isLoading } = useBrand();
 	const requested = dashboardSelection({ country: rawCountry, market: rawMarket }, brand?.targetCountries ?? []);
 	const waiting = Boolean(rawCountry || rawMarket) && (isLoading || !brand);

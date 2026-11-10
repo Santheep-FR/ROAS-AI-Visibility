@@ -356,10 +356,8 @@ export const NoClaudeAllowance: Story = {
 };
 
 /**
- * Self-hosted operators pay the providers directly, so their tooltips carry a
- * per-run estimate and what it comes to per month at this brand's prompt count
- * and cadence. Cloud and whitelabel omit it: the person looking pays a plan
- * price, not the bills.
+ * A local payload can still carry vendor and cost fields. The customer page
+ * does not render them.
  */
 export const SelfHostedShowsCostEstimates: Story = {
 	render: () => {
@@ -372,18 +370,15 @@ export const SelfHostedShowsCostEstimates: Story = {
 	},
 	play: async ({ canvasElement }) => {
 		const canvas = within(canvasElement);
-		// A row states its unit price and vendor, stated rather than hidden behind
-		// a hover. The monthly figure is the page's, not the row's.
-		await expect((await canvas.findAllByText(/≈\$0\.010\/run · BrightData/)).length).toBeGreaterThan(0);
-		await expect(canvas.queryByText(/\/mo here/)).toBeNull();
-
-		// Every configured platform is on, so the total is the whole bill: 40
-		// prompts x 1/day x 5 calls x 30 days against each platform's unit price.
-		await expect(await canvas.findByText(/≈\$\d[\d,]*\/mo/)).toBeVisible();
+		await expect(await canvas.findByRole("checkbox", { name: /chatgpt/i })).toBeVisible();
+		await expect(canvas.queryByText(/\/run/)).toBeNull();
+		await expect(canvas.queryByText(/\/mo/)).toBeNull();
+		await expect(canvas.queryByText(/brightdata/i)).toBeNull();
+		await expect(canvas.queryByText(/SCRAPE_TARGETS/)).toBeNull();
 	},
 };
 
-/** Unticking a platform quotes the bill it would leave behind, before saving. */
+/** Unticking a platform updates the selection summary without quoting a bill. */
 export const SelfHostedTotalFollowsTheSelection: Story = {
 	render: () => {
 		loader(
@@ -395,14 +390,10 @@ export const SelfHostedTotalFollowsTheSelection: Story = {
 	},
 	play: async ({ canvasElement }) => {
 		const canvas = within(canvasElement);
-		// BrightData at $0.01/run over 40 prompts x 1/day x 5 calls x 30 days is $60,
-		// so dropping Copilot should quote a smaller bill than the page total.
+		const before = (await canvas.findAllByRole("checkbox")).length;
 		await userEvent.click(await canvas.findByRole("checkbox", { name: /copilot/i }));
-		const bar = await canvas.findByText(/platforms selected · ≈\$[\d,.]+\/mo, down from \$[\d,.]+/);
-		await expect(bar).toBeVisible();
-
-		const [next, saved] = (bar.textContent ?? "").match(/\$([\d,.]+)/g) ?? [];
-		await expect(Number(next?.replace(/[$,]/g, ""))).toBeLessThan(Number(saved?.replace(/[$,]/g, "")));
+		await expect(await canvas.findByText(`${before - 1} platforms selected`)).toBeVisible();
+		await expect(canvas.queryByText(/\$/)).toBeNull();
 	},
 };
 
@@ -421,11 +412,7 @@ export const CloudHidesCostEstimates: Story = {
 	},
 };
 
-/**
- * Self-hosted instances rarely configure everything, so the page names what else
- * Elmo can track and which provider account each one needs, linking straight to
- * that provider's section of the setup guide.
- */
+/** Operator suggestions in the payload stay off the customer page, including their links. */
 export const SelfHostedSuggestsMorePlatforms: Story = {
 	render: () => {
 		// A minimal instance: only ChatGPT via BrightData.
@@ -437,45 +424,20 @@ export const SelfHostedSuggestsMorePlatforms: Story = {
 					costBasis: { enabledPrompts: 12, runsPerDay: 1, replication: 5 },
 					unconfiguredPlatforms: [
 						{
-							// Reachable either way, and the two are not equivalent.
 							model: "perplexity",
 							providers: [
-								{
-									id: "brightdata",
-									name: "BrightData",
-									access: "scraped",
-									docsUrl: `${PROVIDERS_DOCS_URL}#brightdata`,
-								},
-								{ id: "oxylabs", name: "Oxylabs", access: "scraped", docsUrl: `${PROVIDERS_DOCS_URL}#oxylabs` },
-								{
-									id: "openrouter",
-									name: "OpenRouter",
-									access: "api",
-									docsUrl: `${PROVIDERS_DOCS_URL}#direct-model-apis`,
-								},
+								{ id: "brightdata", name: "BrightData", access: "scraped" },
+								{ id: "oxylabs", name: "Oxylabs", access: "scraped" },
+								{ id: "openrouter", name: "OpenRouter", access: "api" },
 							],
 						},
 						{
 							model: "claude",
-							providers: [
-								{
-									id: "anthropic-api",
-									name: "Anthropic",
-									access: "api",
-									docsUrl: `${PROVIDERS_DOCS_URL}#direct-model-apis`,
-								},
-							],
+							providers: [{ id: "anthropic-api", name: "Anthropic", access: "api" }],
 						},
 						{
 							model: "copilot",
-							providers: [
-								{
-									id: "brightdata",
-									name: "BrightData",
-									access: "scraped",
-									docsUrl: `${PROVIDERS_DOCS_URL}#brightdata`,
-								},
-							],
+							providers: [{ id: "brightdata", name: "BrightData", access: "scraped" }],
 						},
 					],
 				},
@@ -485,23 +447,13 @@ export const SelfHostedSuggestsMorePlatforms: Story = {
 	},
 	play: async ({ canvasElement }) => {
 		const canvas = within(canvasElement);
-		await expect(await canvas.findByText("Track more platforms")).toBeVisible();
-		// Scrapers and APIs are separate columns, since they return different data.
-		await expect(await canvas.findByText("Scrapers")).toBeVisible();
-		await expect(await canvas.findByText("Direct APIs")).toBeVisible();
-		// Claude has no scraper and Copilot has no API, so each shows a gap.
-		await expect((await canvas.findAllByText("—")).length).toBe(2);
-
-		// Provider names link into their own section of the setup guide.
-		await expect(await canvas.findByRole("link", { name: "Anthropic" })).toHaveAttribute(
-			"href",
-			`${PROVIDERS_DOCS_URL}#direct-model-apis`,
-		);
-		await expect((await canvas.findAllByRole("link", { name: "BrightData" }))[0]).toHaveAttribute(
-			"href",
-			`${PROVIDERS_DOCS_URL}#brightdata`,
-		);
-		await expect(await canvas.findByRole("link", { name: /provider setup guide/i })).toBeVisible();
+		await expect(await canvas.findByRole("checkbox", { name: /chatgpt/i })).toBeVisible();
+		await expect(canvas.queryByText("Track more platforms")).toBeNull();
+		await expect(canvas.queryByText(/SCRAPE_TARGETS/)).toBeNull();
+		await expect(canvas.queryByRole("link", { name: /provider setup guide/i })).toBeNull();
+		await expect(canvas.queryByRole("link", { name: "Anthropic" })).toBeNull();
+		await expect(canvas.queryByRole("link", { name: "BrightData" })).toBeNull();
+		await expect(canvasElement.querySelector(`a[href^="${PROVIDERS_DOCS_URL}"]`)).toBeNull();
 	},
 };
 

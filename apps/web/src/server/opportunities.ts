@@ -132,7 +132,7 @@ export interface OpportunitiesReport extends Omit<RawReport, "opportunities"> {
 	market?: string;
 }
 
-type OpportunitiesReason = "insufficient-data" | null;
+type OpportunitiesReason = "insufficient-data" | "not-generated" | null;
 export interface OpportunitiesResponse {
 	report: OpportunitiesReport | null;
 	reason: OpportunitiesReason;
@@ -586,13 +586,15 @@ function persistedReport(
 /**
  * Generation is inline and synchronous — there is no queue, so a caller either
  * gets the current report or waits for the one it just caused. The freshness
- * gate is what bounds the spend.
+ * gate is what bounds the spend. A caller that must not cause one passes
+ * `generate: false` and is served whatever was last stored, however old.
  */
 export async function resolveOpportunities(
 	brandId: string,
 	timezone = "UTC",
 	country: CountryScope = null,
 	market: string | null = null,
+	{ generate = true }: { generate?: boolean } = {},
 ): Promise<OpportunitiesResponse> {
 	const locationKey = opportunitiesLocationKey(country, market);
 	const [latest] = await db
@@ -617,7 +619,8 @@ export async function resolveOpportunities(
 		lastEvaluatedAt,
 		model: servedModel,
 	});
-	if (latest && isFresh) return serveStored();
+	if (latest && (isFresh || !generate)) return serveStored();
+	if (!generate) return { report: null, reason: "not-generated", generatedFor: null, lastEvaluatedAt, model: null };
 
 	const digest = await buildDigest(brandId, timezone, country);
 	if (!digest) {

@@ -10,9 +10,8 @@
  * renders them.
  */
 
-import { IconArrowUpRight, IconExternalLink } from "@tabler/icons-react";
+import { IconArrowUpRight } from "@tabler/icons-react";
 import { createFileRoute, Link, useRouter } from "@tanstack/react-router";
-import { PROVIDERS_DOCS_URL } from "@workspace/config/constants";
 import { getModelMeta } from "@workspace/config/models";
 import { PREMIUM_MODELS, PREMIUM_RUNS_PER_DAY, premiumModelLabel } from "@workspace/config/plans";
 import { ModelIcon } from "@workspace/ui/brand/model-icon";
@@ -22,14 +21,19 @@ import { buttonVariants } from "@workspace/ui/components/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@workspace/ui/components/card";
 import { cn } from "@workspace/ui/lib/utils";
 import { type ReactNode, useState } from "react";
-import { formatUsd, PlatformList, PlatformPicker, projectSelectionCostUsd } from "@/components/platform-picker";
+import { PlatformList, PlatformPicker } from "@/components/platform-picker";
 import { UnsavedChangesBar } from "@/components/unsaved-changes-bar";
 import { useBrandId } from "@/hooks/use-brand-id";
 import { useBrandParams, useOrganizationParams } from "@/hooks/use-route-params";
 import { groupPlatformOptions, type PlatformGroup, platformGroupCopy } from "@/lib/platform-groups";
 import { pageHead } from "@/lib/route-head";
 import { useWriteErrorMessage } from "@/lib/write-errors";
-import { getModelPickerStateFn, type ModelPickerState, updateEnabledModelsFn } from "@/server/platform-picks";
+import {
+	getModelPickerStateFn,
+	type ModelPickerState,
+	type PlatformOption,
+	updateEnabledModelsFn,
+} from "@/server/platform-picks";
 import { getPremiumPoolFn, type PremiumPool } from "@/server/premium-tracking";
 
 export const Route = createFileRoute("/_authed/app/org/$org/brand/$brand/settings/llms")({
@@ -61,7 +65,6 @@ function LlmsSettingsPage() {
 			{picker.editable ? <PlatformGroups picker={picker} /> : <TrackedPlatforms picker={picker} />}
 
 			{premium.available && <PremiumApiPool premium={premium} />}
-			{picker.unconfiguredPlatforms.length > 0 && <AddPlatformsCard platforms={picker.unconfiguredPlatforms} />}
 		</div>
 	);
 }
@@ -89,7 +92,10 @@ function TrackedPlatforms({ picker }: { picker: ModelPickerState }) {
 			{groups.length === 0 ? (
 				<NoPlatformsCard />
 			) : (
-				<PlatformTierCard groups={groups} renderGroup={(group) => <PlatformList options={group.options} />} />
+				<PlatformTierCard
+					groups={groups}
+					renderGroup={(group) => <PlatformList options={customerPlatforms(group.options)} />}
+				/>
 			)}
 			{picker.upgradeOptions.length > 0 && <UpgradePanel options={picker.upgradeOptions} />}
 		</div>
@@ -128,15 +134,8 @@ function PlatformGroups({ picker }: { picker: ModelPickerState }) {
 	const [saving, setSaving] = useState(false);
 	const [error, setError] = useState<string | null>(null);
 
-	const groups = groupPlatformOptions(picker.available);
+	const groups = groupPlatformOptions(customerPlatforms(picker.available));
 	const limit = picker.planLimits?.platformPicks ?? null;
-	const costBasis = picker.costBasis;
-	const spend = costBasis
-		? {
-				saved: projectSelectionCostUsd(picker.available, stored, costBasis),
-				next: projectSelectionCostUsd(picker.available, selected, costBasis),
-			}
-		: null;
 	const overLimit = limit !== null && selected.size > limit;
 	const isDirty = selected.size !== stored.size || [...selected].some((m) => !stored.has(m));
 
@@ -155,20 +154,6 @@ function PlatformGroups({ picker }: { picker: ModelPickerState }) {
 
 	return (
 		<div className="space-y-4">
-			{/* Self-hosted only: the operator pays these bills, and the figure that
-			    decides a pick is what the whole selection costs, not one row of it. */}
-			{spend && costBasis && (
-				<div className="flex flex-wrap items-center justify-between gap-3 rounded-md border bg-muted/30 px-4 py-3">
-					<p className="text-sm text-muted-foreground">
-						Estimated provider spend for this brand: {costBasis.enabledPrompts} tracked prompt
-						{costBasis.enabledPrompts === 1 ? "" : "s"} sampled {costBasis.runsPerDay}×/day across the platforms below.
-					</p>
-					<Badge variant="secondary" className="font-mono tabular-nums">
-						≈{formatUsd(spend.saved)}/mo
-					</Badge>
-				</div>
-			)}
-
 			{limit !== null && (
 				<div className="flex items-center justify-between gap-3 rounded-md border bg-muted/30 px-4 py-3">
 					<p className="text-sm text-muted-foreground">
@@ -212,7 +197,7 @@ function PlatformGroups({ picker }: { picker: ModelPickerState }) {
 			<UnsavedChangesBar
 				isDirty={isDirty && selected.size > 0 && !overLimit}
 				isSaving={saving}
-				summary={summarizeSelection(selected.size, spend)}
+				summary={summarizeSelection(selected.size)}
 				error={error}
 				onSave={save}
 				onDiscard={() => {
@@ -224,12 +209,14 @@ function PlatformGroups({ picker }: { picker: ModelPickerState }) {
 	);
 }
 
-/** What the bar says: how many platforms, and where saving leaves the bill. */
-function summarizeSelection(count: number, spend: { saved: number; next: number } | null): string {
-	const platforms = `${count} platform${count === 1 ? "" : "s"} selected`;
-	if (!spend) return platforms;
-	const direction = spend.next > spend.saved ? "up from" : spend.next < spend.saved ? "down from" : "unchanged from";
-	return `${platforms} · ≈${formatUsd(spend.next)}/mo, ${direction} ${formatUsd(spend.saved)}`;
+/** What the bar says: how many platforms the next save would keep. */
+function summarizeSelection(count: number): string {
+	return `${count} platform${count === 1 ? "" : "s"} selected`;
+}
+
+/** The customer page names platforms, not the vendor behind them or what a run costs. */
+function customerPlatforms(options: PlatformOption[]): PlatformOption[] {
+	return options.map(({ model, webSearch, access }) => ({ model, webSearch, access }));
 }
 
 /**
@@ -333,90 +320,5 @@ function PremiumApiPool({ premium }: { premium: PremiumPool }) {
 				</div>
 			</CardContent>
 		</Card>
-	);
-}
-
-/**
- * Self-hosted only: what else Elmo can track, and which provider account each
- * one needs. The provider status workflow exercises every suggested combination.
- *
- * Scrapers and direct APIs are separate columns because they are not
- * interchangeable — Perplexity through BrightData returns the surface a visitor
- * sees, while Perplexity through OpenRouter returns the model's own answer. A
- * single list of provider names hid that choice.
- */
-const PROVIDER_COLUMNS = [
-	{ access: "scraped", header: "Scrapers" },
-	{ access: "api", header: "Direct APIs" },
-] as const;
-
-const PROVIDER_GRID = "grid grid-cols-[minmax(7rem,1fr)_1.5fr_1fr] gap-x-4";
-
-function AddPlatformsCard({ platforms }: { platforms: ModelPickerState["unconfiguredPlatforms"] }) {
-	return (
-		<Card>
-			<CardHeader>
-				<CardTitle>Track more platforms</CardTitle>
-				<CardDescription>
-					Add these to <code className="font-mono text-xs">SCRAPE_TARGETS</code> to start tracking them. One account is
-					enough, but which kind you pick changes the data: a scraper reads the product a visitor uses, an API asks the
-					model directly.
-				</CardDescription>
-			</CardHeader>
-			<CardContent className="space-y-3">
-				<div className={`${PROVIDER_GRID} gap-y-2 border-b pb-2 text-xs font-medium text-muted-foreground`}>
-					<span>Platform</span>
-					{PROVIDER_COLUMNS.map((column) => (
-						<span key={column.access}>{column.header}</span>
-					))}
-				</div>
-				<div className="divide-y">
-					{platforms.map((platform) => (
-						<div key={platform.model} className={`${PROVIDER_GRID} items-start gap-y-1 py-2`}>
-							<span className="flex items-center gap-2 text-sm font-medium">
-								<ModelIcon iconId={getModelMeta(platform.model).iconId} className="size-4 shrink-0" />
-								<span className="truncate">{getModelMeta(platform.model).label}</span>
-							</span>
-							{PROVIDER_COLUMNS.map((column) => (
-								<ProviderLinks
-									key={column.access}
-									providers={platform.providers.filter((provider) => provider.access === column.access)}
-								/>
-							))}
-						</div>
-					))}
-				</div>
-				<a
-					href={PROVIDERS_DOCS_URL}
-					target="_blank"
-					rel="noopener noreferrer"
-					className={buttonVariants({ variant: "outline", size: "sm" })}
-				>
-					Provider setup guide
-					<IconExternalLink className="h-4 w-4" />
-				</a>
-			</CardContent>
-		</Card>
-	);
-}
-
-/** A cell's providers, or a dash when a platform can't be reached that way. */
-function ProviderLinks({ providers }: { providers: ModelPickerState["unconfiguredPlatforms"][number]["providers"] }) {
-	if (providers.length === 0) return <span className="text-sm text-muted-foreground">—</span>;
-
-	return (
-		<span className="flex flex-wrap gap-x-2 gap-y-1">
-			{providers.map((provider) => (
-				<a
-					key={provider.id}
-					href={provider.docsUrl}
-					target="_blank"
-					rel="noopener noreferrer"
-					className="text-sm text-muted-foreground underline decoration-dotted hover:text-foreground"
-				>
-					{provider.name}
-				</a>
-			))}
-		</span>
 	);
 }

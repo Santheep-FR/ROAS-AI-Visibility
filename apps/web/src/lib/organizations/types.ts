@@ -19,6 +19,8 @@ export interface OrganizationSummary {
 	name: string;
 	brands: OrganizationBrand[];
 	brandCreation: BrandCreation;
+	/** Whether the viewer administers this organization. Decides what is offered; the server functions decide what is allowed. */
+	isOrgAdmin: boolean;
 }
 
 export interface OrganizationsView {

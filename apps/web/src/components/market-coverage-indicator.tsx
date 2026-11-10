@@ -10,12 +10,17 @@ export function MarketCoverageIndicator({ summary }: { summary: MarketCoverageSu
 			<Popover>
 				<PopoverTrigger
 					render={
-						<Button variant="outline" size="sm" type="button" className="h-8 cursor-pointer gap-1.5 font-normal">
+						<Button
+							variant="outline"
+							size="sm"
+							type="button"
+							className="h-8 shrink-0 cursor-pointer gap-1.5 font-normal"
+						>
 							<span
 								className={`size-1.5 rounded-full ${summary.notice ? "bg-muted-foreground" : "bg-foreground"}`}
 								aria-hidden
 							/>
-							<span>{summary.indicator}</span>
+							<span className="whitespace-nowrap">{summary.indicator}</span>
 							<ChevronDown className="size-3.5 text-muted-foreground" />
 						</Button>
 					}
@@ -24,7 +29,9 @@ export function MarketCoverageIndicator({ summary }: { summary: MarketCoverageSu
 					<MarketCoverageList summary={summary} />
 				</PopoverContent>
 			</Popover>
-			{summary.notice ? <p className="w-full text-xs leading-snug text-muted-foreground">{summary.notice}</p> : null}
+			{summary.notice ? (
+				<p className="basis-full text-xs leading-snug text-muted-foreground">{summary.notice}</p>
+			) : null}
 		</>
 	);
 }

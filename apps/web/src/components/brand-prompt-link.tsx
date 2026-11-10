@@ -1,8 +1,8 @@
-import { Link } from "@tanstack/react-router";
+import { Link, useParams } from "@tanstack/react-router";
 import type { ReactNode } from "react";
-import { useBrandParams } from "@/hooks/use-route-params";
 import type { SentimentSearch } from "@/hooks/use-sentiment-search";
 import type { PromptDetailTab } from "@/lib/prompt-detail-tabs";
+import { BRAND_ROUTE_ID } from "@/lib/route-subject";
 
 export type PromptDetailSearch = { tab: PromptDetailTab } & SentimentSearch;
 
@@ -17,7 +17,10 @@ export function BrandPromptLink({
 	className?: string;
 	children: ReactNode;
 }) {
-	const params = useBrandParams();
+	const params = useParams({ from: BRAND_ROUTE_ID, shouldThrow: false });
+
+	// The prompt page belongs to the administrator's dashboard; a client reads the prompt as text.
+	if (!params) return <span className={className?.replace(/\S*hover:\S*/g, "").trim()}>{children}</span>;
 
 	return (
 		<Link

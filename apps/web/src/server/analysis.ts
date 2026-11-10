@@ -12,7 +12,7 @@
  */
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { requireBrandSession } from "@/lib/auth/helpers";
+import { requireBrandReader } from "@/server/brand-reader.server";
 import type { Landscape } from "@/lib/landscape";
 import { lookbackSchema } from "@/lib/lookback";
 import {
@@ -55,7 +55,7 @@ export const getShareOfVoiceFn = createServerFn({ method: "GET" })
 		}),
 	)
 	.handler(async ({ data }): Promise<ShareOfVoiceResponse> => {
-		await requireBrandSession(data.brandId);
+		await requireBrandReader(data.brandId);
 
 		const country = await resolveRequestedLocation(data.brandId, data);
 		const { timezone, fromDateStr, toDateStr } = await resolveBrandWindow(data.brandId, data.lookback, data.timezone, {
@@ -91,7 +91,7 @@ export const getCompetitiveLandscapeFn = createServerFn({ method: "GET" })
 		}),
 	)
 	.handler(async ({ data }): Promise<Landscape> => {
-		await requireBrandSession(data.brandId);
+		await requireBrandReader(data.brandId);
 		const country = await resolveRequestedLocation(data.brandId, data);
 		const { timezone, fromDateStr, toDateStr } = await resolveBrandWindow(data.brandId, data.lookback, data.timezone, {
 			country,
@@ -116,7 +116,7 @@ export const getBrandSentimentFn = createServerFn({ method: "GET" })
 		}),
 	)
 	.handler(async ({ data }): Promise<BrandSentiment> => {
-		await requireBrandSession(data.brandId);
+		await requireBrandReader(data.brandId);
 		const country = await resolveRequestedLocation(data.brandId, data);
 		const { timezone, fromDateStr, toDateStr } = await resolveBrandWindow(data.brandId, data.lookback, data.timezone, {
 			country,

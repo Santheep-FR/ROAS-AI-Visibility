@@ -15,7 +15,7 @@ import {
 import type { CitationListControls, CitationUrlItem } from "@/components/citations/types";
 import { ListPagination } from "@/components/list-pagination";
 import { SiteIcon } from "@/components/site-icon";
-import { useBrandParams } from "@/hooks/use-route-params";
+import { useOptionalBrandParams } from "@/hooks/use-route-params";
 
 export function TopUrlsCard({
 	list,
@@ -34,7 +34,7 @@ export function TopUrlsCard({
 	brandShare: number;
 	brandIsCited: boolean;
 }) {
-	const brandParams = useBrandParams();
+	const brandParams = useOptionalBrandParams();
 
 	return (
 		<Card className="gap-4">
@@ -52,13 +52,17 @@ export function TopUrlsCard({
 									</p>
 									<p>
 										<strong>Competitor</strong> domains are only those in your{" "}
-										<Link
-											to="/app/org/$org/brand/$brand/settings/competitors"
-											params={brandParams}
-											className="underline"
-										>
-											tracked competitors list
-										</Link>
+										{brandParams ? (
+											<Link
+												to="/app/org/$org/brand/$brand/settings/competitors"
+												params={brandParams}
+												className="underline"
+											>
+												tracked competitors list
+											</Link>
+										) : (
+											"tracked competitors list"
+										)}
 										.
 									</p>
 								</TooltipContent>

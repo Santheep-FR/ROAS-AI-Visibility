@@ -23,6 +23,7 @@ import { and, count, eq } from "drizzle-orm";
 import { z } from "zod";
 import {
 	canEditPlatformPicks,
+	isAdmin,
 	requireAuthSession,
 	requireBrandSession,
 	requireOrgAccess,
@@ -50,7 +51,7 @@ export type PlatformOption = {
 	 * more: it is what the deployment pays, which for whitelabel is the agency's
 	 * margin.
 	 */
-	costPerRunUsd: number | null;
+	costPerRunUsd?: number | null;
 };
 
 export type ModelPickerState = {
@@ -77,15 +78,14 @@ export type ModelPickerState = {
 	 */
 	costBasis: { enabledPrompts: number; runsPerDay: number; replication: number } | null;
 	/**
-	 * Self-hosted only: platforms Elmo can track that this instance has not
-	 * configured, with the providers that can serve each and where to read how.
-	 * Empty in cloud and whitelabel, where SCRAPE_TARGETS is the operator's
-	 * concern rather than the viewer's.
+	 * Instance-admin only: platforms this deployment can track that it has not
+	 * configured, and which provider account each one needs. Empty for everyone
+	 * else. Setup links are not included.
 	 */
 	unconfiguredPlatforms: {
 		model: string;
 		/** Split by how each reaches the model: the two are not interchangeable. */
-		providers: { id: string; name: string; access: ProviderAccess; docsUrl: string }[];
+		providers: { id: string; name: string; access: ProviderAccess }[];
 	}[];
 };
 
@@ -175,7 +175,13 @@ function unconfiguredPlatforms(configs: ModelConfig[]): ModelPickerState["unconf
 	const suggestions: ModelPickerState["unconfiguredPlatforms"] = [];
 	for (const [model, providerIds] of providersByModel()) {
 		if (configured.has(model)) continue;
-		suggestions.push({ model, providers: providerIds.map(describeProvider) });
+		suggestions.push({
+			model,
+			providers: providerIds.map((id) => {
+				const provider = describeProvider(id);
+				return { id: provider.id, name: provider.name, access: provider.access };
+			}),
+		});
 	}
 	return suggestions;
 }
@@ -186,6 +192,26 @@ function unconfiguredPlatforms(configs: ModelConfig[]): ModelPickerState["unconf
  * platform and offers one has nothing to offer, and unticking it would leave
  * zero, which the save bar refuses anyway.
  */
+/** A customer option names the platform and how it is reached, and nothing about the vendor or the bill. */
+function customerPlatformOption(option: PlatformOption): PlatformOption {
+	return { model: option.model, webSearch: option.webSearch, access: option.access };
+}
+
+/**
+ * Instance admin is `session.user.role === "admin"`. An organization admin is not
+ * one, and still receives the customer payload.
+ */
+export function restrictPickerToViewer(state: ModelPickerState, isInstanceAdmin: boolean): ModelPickerState {
+	if (isInstanceAdmin) return state;
+	return {
+		...state,
+		available: state.available.map(customerPlatformOption),
+		upgradeOptions: state.upgradeOptions.map(customerPlatformOption),
+		costBasis: null,
+		unconfiguredPlatforms: [],
+	};
+}
+
 function picksEditable(available: PlatformOption[], picks: number | null): boolean {
 	if (!canEditPlatformPicks()) return false;
 	if (available.length === 0) return false;
@@ -195,7 +221,8 @@ function picksEditable(available: PlatformOption[], picks: number | null): boole
 export const getModelPickerStateFn = createServerFn({ method: "GET" })
 	.validator(z.object({ brandId: z.string() }))
 	.handler(async ({ data }): Promise<ModelPickerState> => {
-		await requireBrandSession(data.brandId);
+		const session = await requireBrandSession(data.brandId);
+		const isInstanceAdmin = isAdmin(session);
 
 		const brand = await db.query.brands.findFirst({ where: eq(brands.id, data.brandId) });
 		if (!brand) throw new Error("Brand not found");
@@ -204,37 +231,44 @@ export const getModelPickerStateFn = createServerFn({ method: "GET" })
 		const entitlements = await getOrgEntitlements(brand.organizationId);
 
 		// Self-hosted offers every configured target, grounded ones included:
-		// there is no pool to reserve it for.
+		// there is no pool to reserve it for. Vendor and cost stay with the
+		// instance admin; a local-mode customer is not the operator.
 		if (entitlements.unlimited) {
-			const selfHosted = await selfHostedCostBasis(brand);
+			const selfHosted = isInstanceAdmin ? await selfHostedCostBasis(brand) : null;
 			const available = optionsByModel(configs, { forOperator: selfHosted !== null, excludePremium: false });
-			return {
-				available,
-				editable: picksEditable(available, null),
-				enabledModels: brand.enabledModels ?? available.map((option) => option.model),
-				planLimits: null,
-				upgradeOptions: [],
-				costBasis: selfHosted,
-				unconfiguredPlatforms: selfHosted !== null ? unconfiguredPlatforms(configs) : [],
-			};
+			return restrictPickerToViewer(
+				{
+					available,
+					editable: picksEditable(available, null),
+					enabledModels: brand.enabledModels ?? available.map((option) => option.model),
+					planLimits: null,
+					upgradeOptions: [],
+					costBasis: selfHosted,
+					unconfiguredPlatforms: selfHosted !== null ? unconfiguredPlatforms(configs) : [],
+				},
+				isInstanceAdmin,
+			);
 		}
 
 		const pickable = optionsByModel(configs, { forOperator: false, excludePremium: true });
 		const menu = new Set(entitlements.platformMenu ?? []);
 		const available = pickable.filter((option) => menu.has(option.model));
 		const picks = entitlements.platformPicks ?? available.length;
-		return {
-			available,
-			editable: picksEditable(available, picks),
-			enabledModels: resolveBrandPicks(entitlements, brand, configs),
-			planLimits: {
-				platformPicks: picks,
-				platformMenu: entitlements.platformMenu ?? [],
+		return restrictPickerToViewer(
+			{
+				available,
+				editable: picksEditable(available, picks),
+				enabledModels: resolveBrandPicks(entitlements, brand, configs),
+				planLimits: {
+					platformPicks: picks,
+					platformMenu: entitlements.platformMenu ?? [],
+				},
+				upgradeOptions: pickable.filter((option) => !menu.has(option.model)),
+				costBasis: null,
+				unconfiguredPlatforms: [],
 			},
-			upgradeOptions: pickable.filter((option) => !menu.has(option.model)),
-			costBasis: null,
-			unconfiguredPlatforms: [],
-		};
+			isInstanceAdmin,
+		);
 	});
 
 /**

@@ -5,6 +5,8 @@ import { describe, expect, expectTypeOf, it } from "vitest";
 import {
 	type Brand,
 	brands,
+	clientBrands,
+	clients,
 	type NewBrand,
 	type NewPromptRun,
 	type PromptRun,
@@ -94,5 +96,32 @@ describe("country tracking columns", () => {
 		]) {
 			expect(migration).toContain(`ALTER TABLE "${table}" ADD COLUMN "country" text`);
 		}
+	});
+});
+
+describe("client share links", () => {
+	it("stores only a digest of the link secret, and lets a link never expire or be revoked", () => {
+		const columns = getTableColumns(clients);
+		expect(columns.tokenHash.notNull).toBe(true);
+		expect(columns.expiresAt.notNull).toBe(false);
+		expect(columns.revokedAt.notNull).toBe(false);
+		expect(columns.lastUsedAt.notNull).toBe(false);
+
+		const migration = readFileSync(new URL("./migrations/0035_client_sharing.sql", import.meta.url), "utf8");
+		expect(migration).toContain(`CHECK ("client"."token_hash" ~ '^[0-9a-f]{64}$')`);
+		expect(migration).toContain(`CREATE UNIQUE INDEX "client_token_hash_idx"`);
+	});
+
+	it("assigns a brand to a client at most once, and drops the assignment with either side", () => {
+		const { primaryKeys, foreignKeys } = getTableConfig(clientBrands);
+		expect(primaryKeys[0]?.columns.map((column) => column.name)).toEqual(["client_id", "brand_id"]);
+		expect(foreignKeys.map((key) => key.onDelete)).toEqual(["cascade", "cascade"]);
+	});
+
+	it("is purely additive, so the existing tables and their data are untouched", () => {
+		const migration = readFileSync(new URL("./migrations/0035_client_sharing.sql", import.meta.url), "utf8");
+		expect(migration).not.toMatch(/\bDROP\b|^\s*(UPDATE|DELETE|TRUNCATE)\b/im);
+		const altered = [...migration.matchAll(/ALTER TABLE "(\w+)"/g)].map((match) => match[1]);
+		expect(new Set(altered)).toEqual(new Set(["client", "client_brand"]));
 	});
 });

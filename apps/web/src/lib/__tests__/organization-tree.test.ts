@@ -8,6 +8,7 @@ function organization(brandCreation: BrandCreation, brandNames: string[] = []): 
 		slug: "acme",
 		name: "Acme",
 		brandCreation,
+		isOrgAdmin: false,
 		brands: brandNames.map((name) => ({
 			id: name,
 			slug: name,

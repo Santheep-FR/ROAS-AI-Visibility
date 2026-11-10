@@ -1,6 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { requireBrandSession } from "@/lib/auth/helpers";
+import { requireBrandReader } from "@/server/brand-reader.server";
 import { brandOf, LANDSCAPE_METRICS, type Landscape, type LandscapeMetric } from "@/lib/landscape";
 import { lookbackSchema } from "@/lib/lookback";
 import { getMentionTotals } from "@/lib/rollup-read";
@@ -50,7 +50,7 @@ export const getDashboardSummaryFn = createServerFn({ method: "GET" })
 		}),
 	)
 	.handler(async ({ data }): Promise<DashboardSummaryResponse> => {
-		await requireBrandSession(data.brandId);
+		await requireBrandReader(data.brandId);
 
 		const country = await resolveRequestedLocation(data.brandId, data);
 		const { timezone, fromDateStr, toDateStr } = await resolveBrandWindow(data.brandId, data.lookback, data.timezone, {

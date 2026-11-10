@@ -23,12 +23,15 @@ import { Route as AuthLoginRouteImport } from './routes/auth/login'
 import { Route as AuthLogoutRouteImport } from './routes/auth/logout'
 import { Route as AuthRegisterRouteImport } from './routes/auth/register'
 import { Route as AuthResetPasswordRouteImport } from './routes/auth/reset-password'
+import { Route as ClientTokenRouteImport } from './routes/client/$token'
+import { Route as ClientPortalRouteImport } from './routes/client/_portal'
 import { Route as DotwellKnownOauthAuthorizationServerIndexRouteImport } from './routes/[.]well-known/oauth-authorization-server/index'
 import { Route as DotwellKnownOauthAuthorizationServerSplatRouteImport } from './routes/[.]well-known/oauth-authorization-server/$'
 import { Route as DotwellKnownOauthProtectedResourceIndexRouteImport } from './routes/[.]well-known/oauth-protected-resource/index'
 import { Route as DotwellKnownOauthProtectedResourceSplatRouteImport } from './routes/[.]well-known/oauth-protected-resource/$'
 import { Route as AuthedAcceptInvitationInvitationIdRouteImport } from './routes/_authed/accept-invitation/$invitationId'
 import { Route as AuthedAdminIndexRouteImport } from './routes/_authed/admin/index'
+import { Route as AuthedAdminProvidersRouteImport } from './routes/_authed/admin/providers'
 import { Route as AuthedAdminToolsRouteImport } from './routes/_authed/admin/tools'
 import { Route as AuthedAdminWorkflowsRouteImport } from './routes/_authed/admin/workflows'
 import { Route as AuthedAppIndexRouteImport } from './routes/_authed/app/index'
@@ -44,6 +47,14 @@ import { Route as ApiSiteIconIndexRouteImport } from './routes/api/site-icon/ind
 import { Route as ApiV1SplatRouteImport } from './routes/api/v1/$'
 import { Route as ApiV1MeRouteImport } from './routes/api/v1/me'
 import { Route as ApiV1ModelsRouteImport } from './routes/api/v1/models'
+import { Route as ClientPortalIndexRouteImport } from './routes/client/_portal/index'
+import { Route as ClientPortalCitationsRouteImport } from './routes/client/_portal/citations'
+import { Route as ClientPortalOpportunitiesRouteImport } from './routes/client/_portal/opportunities'
+import { Route as ClientPortalQueryFanOutRouteImport } from './routes/client/_portal/query-fan-out'
+import { Route as ClientPortalResponsesRouteImport } from './routes/client/_portal/responses'
+import { Route as ClientPortalSentimentRouteImport } from './routes/client/_portal/sentiment'
+import { Route as ClientPortalShareOfVoiceRouteImport } from './routes/client/_portal/share-of-voice'
+import { Route as ClientPortalVisibilityRouteImport } from './routes/client/_portal/visibility'
 import { Route as AuthedAppOrgOrgRouteImport } from './routes/_authed/app/org/$org'
 import { Route as AuthedReportsRenderReportIdRouteImport } from './routes/_authed/reports/render/$reportId'
 import { Route as ApiPlausibleEventIndexRouteImport } from './routes/api/plausible/event/index'
@@ -75,6 +86,7 @@ import { Route as AuthedAppOrgOrgSettingsApiRouteImport } from './routes/_authed
 import { Route as AuthedAppOrgOrgSettingsApiKeysRouteImport } from './routes/_authed/app/org/$org/settings/api-keys'
 import { Route as AuthedAppOrgOrgSettingsBillingRouteImport } from './routes/_authed/app/org/$org/settings/billing'
 import { Route as AuthedAppOrgOrgSettingsBrandsRouteImport } from './routes/_authed/app/org/$org/settings/brands'
+import { Route as AuthedAppOrgOrgSettingsClientsRouteImport } from './routes/_authed/app/org/$org/settings/clients'
 import { Route as AuthedAppOrgOrgSettingsMcpRouteImport } from './routes/_authed/app/org/$org/settings/mcp'
 import { Route as AuthedAppOrgOrgSettingsMembersRouteImport } from './routes/_authed/app/org/$org/settings/members'
 import { Route as AuthedAppOrgOrgSettingsSkillRouteImport } from './routes/_authed/app/org/$org/settings/skill'
@@ -171,6 +183,16 @@ const AuthResetPasswordRoute = AuthResetPasswordRouteImport.update({
   path: '/auth/reset-password',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ClientTokenRoute = ClientTokenRouteImport.update({
+  id: '/client/$token',
+  path: '/client/$token',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ClientPortalRoute = ClientPortalRouteImport.update({
+  id: '/client/_portal',
+  path: '/client',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const DotwellKnownOauthAuthorizationServerIndexRoute =
   DotwellKnownOauthAuthorizationServerIndexRouteImport.update({
     id: '/.well-known/oauth-authorization-server/',
@@ -204,6 +226,11 @@ const AuthedAcceptInvitationInvitationIdRoute =
 const AuthedAdminIndexRoute = AuthedAdminIndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => AuthedAdminRoute,
+} as any)
+const AuthedAdminProvidersRoute = AuthedAdminProvidersRouteImport.update({
+  id: '/providers',
+  path: '/providers',
   getParentRoute: () => AuthedAdminRoute,
 } as any)
 const AuthedAdminToolsRoute = AuthedAdminToolsRouteImport.update({
@@ -280,6 +307,48 @@ const ApiV1ModelsRoute = ApiV1ModelsRouteImport.update({
   id: '/api/v1/models',
   path: '/api/v1/models',
   getParentRoute: () => rootRouteImport,
+} as any)
+const ClientPortalIndexRoute = ClientPortalIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => ClientPortalRoute,
+} as any)
+const ClientPortalCitationsRoute = ClientPortalCitationsRouteImport.update({
+  id: '/citations',
+  path: '/citations',
+  getParentRoute: () => ClientPortalRoute,
+} as any)
+const ClientPortalOpportunitiesRoute =
+  ClientPortalOpportunitiesRouteImport.update({
+    id: '/opportunities',
+    path: '/opportunities',
+    getParentRoute: () => ClientPortalRoute,
+  } as any)
+const ClientPortalQueryFanOutRoute = ClientPortalQueryFanOutRouteImport.update({
+  id: '/query-fan-out',
+  path: '/query-fan-out',
+  getParentRoute: () => ClientPortalRoute,
+} as any)
+const ClientPortalResponsesRoute = ClientPortalResponsesRouteImport.update({
+  id: '/responses',
+  path: '/responses',
+  getParentRoute: () => ClientPortalRoute,
+} as any)
+const ClientPortalSentimentRoute = ClientPortalSentimentRouteImport.update({
+  id: '/sentiment',
+  path: '/sentiment',
+  getParentRoute: () => ClientPortalRoute,
+} as any)
+const ClientPortalShareOfVoiceRoute =
+  ClientPortalShareOfVoiceRouteImport.update({
+    id: '/share-of-voice',
+    path: '/share-of-voice',
+    getParentRoute: () => ClientPortalRoute,
+  } as any)
+const ClientPortalVisibilityRoute = ClientPortalVisibilityRouteImport.update({
+  id: '/visibility',
+  path: '/visibility',
+  getParentRoute: () => ClientPortalRoute,
 } as any)
 const AuthedAppOrgOrgRoute = AuthedAppOrgOrgRouteImport.update({
   id: '/org/$org',
@@ -452,6 +521,12 @@ const AuthedAppOrgOrgSettingsBrandsRoute =
     path: '/brands',
     getParentRoute: () => AuthedAppOrgOrgSettingsRoute,
   } as any)
+const AuthedAppOrgOrgSettingsClientsRoute =
+  AuthedAppOrgOrgSettingsClientsRouteImport.update({
+    id: '/clients',
+    path: '/clients',
+    getParentRoute: () => AuthedAppOrgOrgSettingsRoute,
+  } as any)
 const AuthedAppOrgOrgSettingsMcpRoute =
   AuthedAppOrgOrgSettingsMcpRouteImport.update({
     id: '/mcp',
@@ -617,9 +692,12 @@ export interface FileRoutesByFullPath {
   '/auth/logout': typeof AuthLogoutRoute
   '/auth/register': typeof AuthRegisterRoute
   '/auth/reset-password': typeof AuthResetPasswordRoute
+  '/client/$token': typeof ClientTokenRoute
+  '/client': typeof ClientPortalRouteWithChildren
   '/.well-known/oauth-authorization-server/$': typeof DotwellKnownOauthAuthorizationServerSplatRoute
   '/.well-known/oauth-protected-resource/$': typeof DotwellKnownOauthProtectedResourceSplatRoute
   '/accept-invitation/$invitationId': typeof AuthedAcceptInvitationInvitationIdRoute
+  '/admin/providers': typeof AuthedAdminProvidersRoute
   '/admin/tools': typeof AuthedAdminToolsRoute
   '/admin/workflows': typeof AuthedAdminWorkflowsRoute
   '/app/new': typeof AuthedAppNewRoute
@@ -628,6 +706,13 @@ export interface FileRoutesByFullPath {
   '/api/v1/$': typeof ApiV1SplatRoute
   '/api/v1/me': typeof ApiV1MeRoute
   '/api/v1/models': typeof ApiV1ModelsRoute
+  '/client/citations': typeof ClientPortalCitationsRoute
+  '/client/opportunities': typeof ClientPortalOpportunitiesRoute
+  '/client/query-fan-out': typeof ClientPortalQueryFanOutRoute
+  '/client/responses': typeof ClientPortalResponsesRoute
+  '/client/sentiment': typeof ClientPortalSentimentRoute
+  '/client/share-of-voice': typeof ClientPortalShareOfVoiceRoute
+  '/client/visibility': typeof ClientPortalVisibilityRoute
   '/.well-known/oauth-authorization-server/': typeof DotwellKnownOauthAuthorizationServerIndexRoute
   '/.well-known/oauth-protected-resource/': typeof DotwellKnownOauthProtectedResourceIndexRoute
   '/admin/': typeof AuthedAdminIndexRoute
@@ -638,6 +723,7 @@ export interface FileRoutesByFullPath {
   '/api/og/': typeof ApiOgIndexRoute
   '/api/setup-status/': typeof ApiSetupStatusIndexRoute
   '/api/site-icon/': typeof ApiSiteIconIndexRoute
+  '/client/': typeof ClientPortalIndexRoute
   '/app/org/$org': typeof AuthedAppOrgOrgRouteWithChildren
   '/reports/render/$reportId': typeof AuthedReportsRenderReportIdRoute
   '/api/v1/brands/$brandId': typeof ApiV1BrandsBrandIdRouteWithChildren
@@ -668,6 +754,7 @@ export interface FileRoutesByFullPath {
   '/app/org/$org/settings/api-keys': typeof AuthedAppOrgOrgSettingsApiKeysRoute
   '/app/org/$org/settings/billing': typeof AuthedAppOrgOrgSettingsBillingRoute
   '/app/org/$org/settings/brands': typeof AuthedAppOrgOrgSettingsBrandsRoute
+  '/app/org/$org/settings/clients': typeof AuthedAppOrgOrgSettingsClientsRoute
   '/app/org/$org/settings/mcp': typeof AuthedAppOrgOrgSettingsMcpRoute
   '/app/org/$org/settings/members': typeof AuthedAppOrgOrgSettingsMembersRoute
   '/app/org/$org/settings/skill': typeof AuthedAppOrgOrgSettingsSkillRoute
@@ -706,9 +793,11 @@ export interface FileRoutesByTo {
   '/auth/logout': typeof AuthLogoutRoute
   '/auth/register': typeof AuthRegisterRoute
   '/auth/reset-password': typeof AuthResetPasswordRoute
+  '/client/$token': typeof ClientTokenRoute
   '/.well-known/oauth-authorization-server/$': typeof DotwellKnownOauthAuthorizationServerSplatRoute
   '/.well-known/oauth-protected-resource/$': typeof DotwellKnownOauthProtectedResourceSplatRoute
   '/accept-invitation/$invitationId': typeof AuthedAcceptInvitationInvitationIdRoute
+  '/admin/providers': typeof AuthedAdminProvidersRoute
   '/admin/tools': typeof AuthedAdminToolsRoute
   '/admin/workflows': typeof AuthedAdminWorkflowsRoute
   '/app/new': typeof AuthedAppNewRoute
@@ -717,6 +806,13 @@ export interface FileRoutesByTo {
   '/api/v1/$': typeof ApiV1SplatRoute
   '/api/v1/me': typeof ApiV1MeRoute
   '/api/v1/models': typeof ApiV1ModelsRoute
+  '/client/citations': typeof ClientPortalCitationsRoute
+  '/client/opportunities': typeof ClientPortalOpportunitiesRoute
+  '/client/query-fan-out': typeof ClientPortalQueryFanOutRoute
+  '/client/responses': typeof ClientPortalResponsesRoute
+  '/client/sentiment': typeof ClientPortalSentimentRoute
+  '/client/share-of-voice': typeof ClientPortalShareOfVoiceRoute
+  '/client/visibility': typeof ClientPortalVisibilityRoute
   '/.well-known/oauth-authorization-server': typeof DotwellKnownOauthAuthorizationServerIndexRoute
   '/.well-known/oauth-protected-resource': typeof DotwellKnownOauthProtectedResourceIndexRoute
   '/admin': typeof AuthedAdminIndexRoute
@@ -727,6 +823,7 @@ export interface FileRoutesByTo {
   '/api/og': typeof ApiOgIndexRoute
   '/api/setup-status': typeof ApiSetupStatusIndexRoute
   '/api/site-icon': typeof ApiSiteIconIndexRoute
+  '/client': typeof ClientPortalIndexRoute
   '/reports/render/$reportId': typeof AuthedReportsRenderReportIdRoute
   '/api/v1/brands/$brandId': typeof ApiV1BrandsBrandIdRouteWithChildren
   '/api/v1/competitors/$competitorId': typeof ApiV1CompetitorsCompetitorIdRoute
@@ -754,6 +851,7 @@ export interface FileRoutesByTo {
   '/app/org/$org/settings/api-keys': typeof AuthedAppOrgOrgSettingsApiKeysRoute
   '/app/org/$org/settings/billing': typeof AuthedAppOrgOrgSettingsBillingRoute
   '/app/org/$org/settings/brands': typeof AuthedAppOrgOrgSettingsBrandsRoute
+  '/app/org/$org/settings/clients': typeof AuthedAppOrgOrgSettingsClientsRoute
   '/app/org/$org/settings/mcp': typeof AuthedAppOrgOrgSettingsMcpRoute
   '/app/org/$org/settings/members': typeof AuthedAppOrgOrgSettingsMembersRoute
   '/app/org/$org/settings/skill': typeof AuthedAppOrgOrgSettingsSkillRoute
@@ -797,9 +895,12 @@ export interface FileRoutesById {
   '/auth/logout': typeof AuthLogoutRoute
   '/auth/register': typeof AuthRegisterRoute
   '/auth/reset-password': typeof AuthResetPasswordRoute
+  '/client/$token': typeof ClientTokenRoute
+  '/client/_portal': typeof ClientPortalRouteWithChildren
   '/.well-known/oauth-authorization-server/$': typeof DotwellKnownOauthAuthorizationServerSplatRoute
   '/.well-known/oauth-protected-resource/$': typeof DotwellKnownOauthProtectedResourceSplatRoute
   '/_authed/accept-invitation/$invitationId': typeof AuthedAcceptInvitationInvitationIdRoute
+  '/_authed/admin/providers': typeof AuthedAdminProvidersRoute
   '/_authed/admin/tools': typeof AuthedAdminToolsRoute
   '/_authed/admin/workflows': typeof AuthedAdminWorkflowsRoute
   '/_authed/app/new': typeof AuthedAppNewRoute
@@ -808,6 +909,13 @@ export interface FileRoutesById {
   '/api/v1/$': typeof ApiV1SplatRoute
   '/api/v1/me': typeof ApiV1MeRoute
   '/api/v1/models': typeof ApiV1ModelsRoute
+  '/client/_portal/citations': typeof ClientPortalCitationsRoute
+  '/client/_portal/opportunities': typeof ClientPortalOpportunitiesRoute
+  '/client/_portal/query-fan-out': typeof ClientPortalQueryFanOutRoute
+  '/client/_portal/responses': typeof ClientPortalResponsesRoute
+  '/client/_portal/sentiment': typeof ClientPortalSentimentRoute
+  '/client/_portal/share-of-voice': typeof ClientPortalShareOfVoiceRoute
+  '/client/_portal/visibility': typeof ClientPortalVisibilityRoute
   '/.well-known/oauth-authorization-server/': typeof DotwellKnownOauthAuthorizationServerIndexRoute
   '/.well-known/oauth-protected-resource/': typeof DotwellKnownOauthProtectedResourceIndexRoute
   '/_authed/admin/': typeof AuthedAdminIndexRoute
@@ -818,6 +926,7 @@ export interface FileRoutesById {
   '/api/og/': typeof ApiOgIndexRoute
   '/api/setup-status/': typeof ApiSetupStatusIndexRoute
   '/api/site-icon/': typeof ApiSiteIconIndexRoute
+  '/client/_portal/': typeof ClientPortalIndexRoute
   '/_authed/app/org/$org': typeof AuthedAppOrgOrgRouteWithChildren
   '/_authed/reports/render/$reportId': typeof AuthedReportsRenderReportIdRoute
   '/api/v1/brands/$brandId': typeof ApiV1BrandsBrandIdRouteWithChildren
@@ -848,6 +957,7 @@ export interface FileRoutesById {
   '/_authed/app/org/$org/settings/api-keys': typeof AuthedAppOrgOrgSettingsApiKeysRoute
   '/_authed/app/org/$org/settings/billing': typeof AuthedAppOrgOrgSettingsBillingRoute
   '/_authed/app/org/$org/settings/brands': typeof AuthedAppOrgOrgSettingsBrandsRoute
+  '/_authed/app/org/$org/settings/clients': typeof AuthedAppOrgOrgSettingsClientsRoute
   '/_authed/app/org/$org/settings/mcp': typeof AuthedAppOrgOrgSettingsMcpRoute
   '/_authed/app/org/$org/settings/members': typeof AuthedAppOrgOrgSettingsMembersRoute
   '/_authed/app/org/$org/settings/skill': typeof AuthedAppOrgOrgSettingsSkillRoute
@@ -891,9 +1001,12 @@ export interface FileRouteTypes {
     | '/auth/logout'
     | '/auth/register'
     | '/auth/reset-password'
+    | '/client/$token'
+    | '/client'
     | '/.well-known/oauth-authorization-server/$'
     | '/.well-known/oauth-protected-resource/$'
     | '/accept-invitation/$invitationId'
+    | '/admin/providers'
     | '/admin/tools'
     | '/admin/workflows'
     | '/app/new'
@@ -902,6 +1015,13 @@ export interface FileRouteTypes {
     | '/api/v1/$'
     | '/api/v1/me'
     | '/api/v1/models'
+    | '/client/citations'
+    | '/client/opportunities'
+    | '/client/query-fan-out'
+    | '/client/responses'
+    | '/client/sentiment'
+    | '/client/share-of-voice'
+    | '/client/visibility'
     | '/.well-known/oauth-authorization-server/'
     | '/.well-known/oauth-protected-resource/'
     | '/admin/'
@@ -912,6 +1032,7 @@ export interface FileRouteTypes {
     | '/api/og/'
     | '/api/setup-status/'
     | '/api/site-icon/'
+    | '/client/'
     | '/app/org/$org'
     | '/reports/render/$reportId'
     | '/api/v1/brands/$brandId'
@@ -942,6 +1063,7 @@ export interface FileRouteTypes {
     | '/app/org/$org/settings/api-keys'
     | '/app/org/$org/settings/billing'
     | '/app/org/$org/settings/brands'
+    | '/app/org/$org/settings/clients'
     | '/app/org/$org/settings/mcp'
     | '/app/org/$org/settings/members'
     | '/app/org/$org/settings/skill'
@@ -980,9 +1102,11 @@ export interface FileRouteTypes {
     | '/auth/logout'
     | '/auth/register'
     | '/auth/reset-password'
+    | '/client/$token'
     | '/.well-known/oauth-authorization-server/$'
     | '/.well-known/oauth-protected-resource/$'
     | '/accept-invitation/$invitationId'
+    | '/admin/providers'
     | '/admin/tools'
     | '/admin/workflows'
     | '/app/new'
@@ -991,6 +1115,13 @@ export interface FileRouteTypes {
     | '/api/v1/$'
     | '/api/v1/me'
     | '/api/v1/models'
+    | '/client/citations'
+    | '/client/opportunities'
+    | '/client/query-fan-out'
+    | '/client/responses'
+    | '/client/sentiment'
+    | '/client/share-of-voice'
+    | '/client/visibility'
     | '/.well-known/oauth-authorization-server'
     | '/.well-known/oauth-protected-resource'
     | '/admin'
@@ -1001,6 +1132,7 @@ export interface FileRouteTypes {
     | '/api/og'
     | '/api/setup-status'
     | '/api/site-icon'
+    | '/client'
     | '/reports/render/$reportId'
     | '/api/v1/brands/$brandId'
     | '/api/v1/competitors/$competitorId'
@@ -1028,6 +1160,7 @@ export interface FileRouteTypes {
     | '/app/org/$org/settings/api-keys'
     | '/app/org/$org/settings/billing'
     | '/app/org/$org/settings/brands'
+    | '/app/org/$org/settings/clients'
     | '/app/org/$org/settings/mcp'
     | '/app/org/$org/settings/members'
     | '/app/org/$org/settings/skill'
@@ -1070,9 +1203,12 @@ export interface FileRouteTypes {
     | '/auth/logout'
     | '/auth/register'
     | '/auth/reset-password'
+    | '/client/$token'
+    | '/client/_portal'
     | '/.well-known/oauth-authorization-server/$'
     | '/.well-known/oauth-protected-resource/$'
     | '/_authed/accept-invitation/$invitationId'
+    | '/_authed/admin/providers'
     | '/_authed/admin/tools'
     | '/_authed/admin/workflows'
     | '/_authed/app/new'
@@ -1081,6 +1217,13 @@ export interface FileRouteTypes {
     | '/api/v1/$'
     | '/api/v1/me'
     | '/api/v1/models'
+    | '/client/_portal/citations'
+    | '/client/_portal/opportunities'
+    | '/client/_portal/query-fan-out'
+    | '/client/_portal/responses'
+    | '/client/_portal/sentiment'
+    | '/client/_portal/share-of-voice'
+    | '/client/_portal/visibility'
     | '/.well-known/oauth-authorization-server/'
     | '/.well-known/oauth-protected-resource/'
     | '/_authed/admin/'
@@ -1091,6 +1234,7 @@ export interface FileRouteTypes {
     | '/api/og/'
     | '/api/setup-status/'
     | '/api/site-icon/'
+    | '/client/_portal/'
     | '/_authed/app/org/$org'
     | '/_authed/reports/render/$reportId'
     | '/api/v1/brands/$brandId'
@@ -1121,6 +1265,7 @@ export interface FileRouteTypes {
     | '/_authed/app/org/$org/settings/api-keys'
     | '/_authed/app/org/$org/settings/billing'
     | '/_authed/app/org/$org/settings/brands'
+    | '/_authed/app/org/$org/settings/clients'
     | '/_authed/app/org/$org/settings/mcp'
     | '/_authed/app/org/$org/settings/members'
     | '/_authed/app/org/$org/settings/skill'
@@ -1159,6 +1304,8 @@ export interface RootRouteChildren {
   AuthLogoutRoute: typeof AuthLogoutRoute
   AuthRegisterRoute: typeof AuthRegisterRoute
   AuthResetPasswordRoute: typeof AuthResetPasswordRoute
+  ClientTokenRoute: typeof ClientTokenRoute
+  ClientPortalRoute: typeof ClientPortalRouteWithChildren
   DotwellKnownOauthAuthorizationServerSplatRoute: typeof DotwellKnownOauthAuthorizationServerSplatRoute
   DotwellKnownOauthProtectedResourceSplatRoute: typeof DotwellKnownOauthProtectedResourceSplatRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
@@ -1289,6 +1436,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthResetPasswordRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/client/$token': {
+      id: '/client/$token'
+      path: '/client/$token'
+      fullPath: '/client/$token'
+      preLoaderRoute: typeof ClientTokenRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/client/_portal': {
+      id: '/client/_portal'
+      path: '/client'
+      fullPath: '/client'
+      preLoaderRoute: typeof ClientPortalRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/.well-known/oauth-authorization-server/': {
       id: '/.well-known/oauth-authorization-server/'
       path: '/.well-known/oauth-authorization-server'
@@ -1329,6 +1490,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/admin/'
       preLoaderRoute: typeof AuthedAdminIndexRouteImport
+      parentRoute: typeof AuthedAdminRoute
+    }
+    '/_authed/admin/providers': {
+      id: '/_authed/admin/providers'
+      path: '/providers'
+      fullPath: '/admin/providers'
+      preLoaderRoute: typeof AuthedAdminProvidersRouteImport
       parentRoute: typeof AuthedAdminRoute
     }
     '/_authed/admin/tools': {
@@ -1435,6 +1603,62 @@ declare module '@tanstack/react-router' {
       fullPath: '/api/v1/models'
       preLoaderRoute: typeof ApiV1ModelsRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/client/_portal/': {
+      id: '/client/_portal/'
+      path: '/'
+      fullPath: '/client/'
+      preLoaderRoute: typeof ClientPortalIndexRouteImport
+      parentRoute: typeof ClientPortalRoute
+    }
+    '/client/_portal/citations': {
+      id: '/client/_portal/citations'
+      path: '/citations'
+      fullPath: '/client/citations'
+      preLoaderRoute: typeof ClientPortalCitationsRouteImport
+      parentRoute: typeof ClientPortalRoute
+    }
+    '/client/_portal/opportunities': {
+      id: '/client/_portal/opportunities'
+      path: '/opportunities'
+      fullPath: '/client/opportunities'
+      preLoaderRoute: typeof ClientPortalOpportunitiesRouteImport
+      parentRoute: typeof ClientPortalRoute
+    }
+    '/client/_portal/query-fan-out': {
+      id: '/client/_portal/query-fan-out'
+      path: '/query-fan-out'
+      fullPath: '/client/query-fan-out'
+      preLoaderRoute: typeof ClientPortalQueryFanOutRouteImport
+      parentRoute: typeof ClientPortalRoute
+    }
+    '/client/_portal/responses': {
+      id: '/client/_portal/responses'
+      path: '/responses'
+      fullPath: '/client/responses'
+      preLoaderRoute: typeof ClientPortalResponsesRouteImport
+      parentRoute: typeof ClientPortalRoute
+    }
+    '/client/_portal/sentiment': {
+      id: '/client/_portal/sentiment'
+      path: '/sentiment'
+      fullPath: '/client/sentiment'
+      preLoaderRoute: typeof ClientPortalSentimentRouteImport
+      parentRoute: typeof ClientPortalRoute
+    }
+    '/client/_portal/share-of-voice': {
+      id: '/client/_portal/share-of-voice'
+      path: '/share-of-voice'
+      fullPath: '/client/share-of-voice'
+      preLoaderRoute: typeof ClientPortalShareOfVoiceRouteImport
+      parentRoute: typeof ClientPortalRoute
+    }
+    '/client/_portal/visibility': {
+      id: '/client/_portal/visibility'
+      path: '/visibility'
+      fullPath: '/client/visibility'
+      preLoaderRoute: typeof ClientPortalVisibilityRouteImport
+      parentRoute: typeof ClientPortalRoute
     }
     '/_authed/app/org/$org': {
       id: '/_authed/app/org/$org'
@@ -1653,6 +1877,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthedAppOrgOrgSettingsBrandsRouteImport
       parentRoute: typeof AuthedAppOrgOrgSettingsRoute
     }
+    '/_authed/app/org/$org/settings/clients': {
+      id: '/_authed/app/org/$org/settings/clients'
+      path: '/clients'
+      fullPath: '/app/org/$org/settings/clients'
+      preLoaderRoute: typeof AuthedAppOrgOrgSettingsClientsRouteImport
+      parentRoute: typeof AuthedAppOrgOrgSettingsRoute
+    }
     '/_authed/app/org/$org/settings/mcp': {
       id: '/_authed/app/org/$org/settings/mcp'
       path: '/mcp'
@@ -1832,12 +2063,14 @@ declare module '@tanstack/react-router' {
 }
 
 interface AuthedAdminRouteChildren {
+  AuthedAdminProvidersRoute: typeof AuthedAdminProvidersRoute
   AuthedAdminToolsRoute: typeof AuthedAdminToolsRoute
   AuthedAdminWorkflowsRoute: typeof AuthedAdminWorkflowsRoute
   AuthedAdminIndexRoute: typeof AuthedAdminIndexRoute
 }
 
 const AuthedAdminRouteChildren: AuthedAdminRouteChildren = {
+  AuthedAdminProvidersRoute: AuthedAdminProvidersRoute,
   AuthedAdminToolsRoute: AuthedAdminToolsRoute,
   AuthedAdminWorkflowsRoute: AuthedAdminWorkflowsRoute,
   AuthedAdminIndexRoute: AuthedAdminIndexRoute,
@@ -1852,6 +2085,7 @@ interface AuthedAppOrgOrgSettingsRouteChildren {
   AuthedAppOrgOrgSettingsApiKeysRoute: typeof AuthedAppOrgOrgSettingsApiKeysRoute
   AuthedAppOrgOrgSettingsBillingRoute: typeof AuthedAppOrgOrgSettingsBillingRoute
   AuthedAppOrgOrgSettingsBrandsRoute: typeof AuthedAppOrgOrgSettingsBrandsRoute
+  AuthedAppOrgOrgSettingsClientsRoute: typeof AuthedAppOrgOrgSettingsClientsRoute
   AuthedAppOrgOrgSettingsMcpRoute: typeof AuthedAppOrgOrgSettingsMcpRoute
   AuthedAppOrgOrgSettingsMembersRoute: typeof AuthedAppOrgOrgSettingsMembersRoute
   AuthedAppOrgOrgSettingsSkillRoute: typeof AuthedAppOrgOrgSettingsSkillRoute
@@ -1864,6 +2098,7 @@ const AuthedAppOrgOrgSettingsRouteChildren: AuthedAppOrgOrgSettingsRouteChildren
     AuthedAppOrgOrgSettingsApiKeysRoute: AuthedAppOrgOrgSettingsApiKeysRoute,
     AuthedAppOrgOrgSettingsBillingRoute: AuthedAppOrgOrgSettingsBillingRoute,
     AuthedAppOrgOrgSettingsBrandsRoute: AuthedAppOrgOrgSettingsBrandsRoute,
+    AuthedAppOrgOrgSettingsClientsRoute: AuthedAppOrgOrgSettingsClientsRoute,
     AuthedAppOrgOrgSettingsMcpRoute: AuthedAppOrgOrgSettingsMcpRoute,
     AuthedAppOrgOrgSettingsMembersRoute: AuthedAppOrgOrgSettingsMembersRoute,
     AuthedAppOrgOrgSettingsSkillRoute: AuthedAppOrgOrgSettingsSkillRoute,
@@ -2006,6 +2241,32 @@ const AuthedRouteChildren: AuthedRouteChildren = {
 const AuthedRouteWithChildren =
   AuthedRoute._addFileChildren(AuthedRouteChildren)
 
+interface ClientPortalRouteChildren {
+  ClientPortalCitationsRoute: typeof ClientPortalCitationsRoute
+  ClientPortalOpportunitiesRoute: typeof ClientPortalOpportunitiesRoute
+  ClientPortalQueryFanOutRoute: typeof ClientPortalQueryFanOutRoute
+  ClientPortalResponsesRoute: typeof ClientPortalResponsesRoute
+  ClientPortalSentimentRoute: typeof ClientPortalSentimentRoute
+  ClientPortalShareOfVoiceRoute: typeof ClientPortalShareOfVoiceRoute
+  ClientPortalVisibilityRoute: typeof ClientPortalVisibilityRoute
+  ClientPortalIndexRoute: typeof ClientPortalIndexRoute
+}
+
+const ClientPortalRouteChildren: ClientPortalRouteChildren = {
+  ClientPortalCitationsRoute: ClientPortalCitationsRoute,
+  ClientPortalOpportunitiesRoute: ClientPortalOpportunitiesRoute,
+  ClientPortalQueryFanOutRoute: ClientPortalQueryFanOutRoute,
+  ClientPortalResponsesRoute: ClientPortalResponsesRoute,
+  ClientPortalSentimentRoute: ClientPortalSentimentRoute,
+  ClientPortalShareOfVoiceRoute: ClientPortalShareOfVoiceRoute,
+  ClientPortalVisibilityRoute: ClientPortalVisibilityRoute,
+  ClientPortalIndexRoute: ClientPortalIndexRoute,
+}
+
+const ClientPortalRouteWithChildren = ClientPortalRoute._addFileChildren(
+  ClientPortalRouteChildren,
+)
+
 interface ApiV1BrandsBrandIdRouteChildren {
   ApiV1BrandsBrandIdAnalyticsRoute: typeof ApiV1BrandsBrandIdAnalyticsRoute
   ApiV1BrandsBrandIdOpportunitiesRoute: typeof ApiV1BrandsBrandIdOpportunitiesRoute
@@ -2071,6 +2332,8 @@ const rootRouteChildren: RootRouteChildren = {
   AuthLogoutRoute: AuthLogoutRoute,
   AuthRegisterRoute: AuthRegisterRoute,
   AuthResetPasswordRoute: AuthResetPasswordRoute,
+  ClientTokenRoute: ClientTokenRoute,
+  ClientPortalRoute: ClientPortalRouteWithChildren,
   DotwellKnownOauthAuthorizationServerSplatRoute:
     DotwellKnownOauthAuthorizationServerSplatRoute,
   DotwellKnownOauthProtectedResourceSplatRoute:

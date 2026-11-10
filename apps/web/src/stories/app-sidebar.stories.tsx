@@ -260,6 +260,7 @@ export const OrganizationSettings: StoryObj = {
 		await expect(await canvas.findByText("Docs")).toBeVisible();
 		await expect(await canvas.findByText("API")).toBeVisible();
 		await expect(await canvas.findByText("MCP")).toBeVisible();
+		await expect(canvas.queryByText("Skill")).toBeNull();
 	},
 };
 
@@ -349,6 +350,7 @@ export const AdminRoute: StoryObj = {
 	play: async ({ canvasElement }) => {
 		const canvas = within(canvasElement);
 		await expect(await canvas.findByText("Workflows")).toBeInTheDocument();
+		await expect(await canvas.findByText("Providers")).toBeInTheDocument();
 		await expect(await canvas.findByText("Tools")).toBeInTheDocument();
 
 		await userEvent.click(await canvas.findByRole("button", { name: "Account and organizations" }));
@@ -376,6 +378,7 @@ export const Cloud: StoryObj = {
 		// below the fold of this frame — assert it rather than eyeballing it.
 		await expect(await canvas.findByText("Billing")).toBeInTheDocument();
 		await expect(await canvas.findByText("Team")).toBeInTheDocument();
+		await expect(canvas.queryByText("Skill")).toBeNull();
 
 		await userEvent.click(await canvas.findByRole("button", { name: "Account and organizations" }));
 		await expect(await screen.findByText("Workflows")).toBeInTheDocument();

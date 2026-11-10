@@ -17,6 +17,7 @@ import { computeSystemTags, getEffectiveBrandedStatus } from "@workspace/lib/tag
 import { extractTextContent } from "@workspace/lib/text-extraction";
 import { and, count, desc, eq, gte, lt, sql } from "drizzle-orm";
 import { z } from "zod";
+import { requireBrandReader } from "@/server/brand-reader.server";
 
 import { requireAuthSession, requireBrandAccess, requireBrandSession } from "@/lib/auth/helpers";
 import { generateDateRange } from "@/lib/chart-utils";
@@ -168,7 +169,7 @@ export const getPromptsSummaryFn = createServerFn({ method: "GET" })
 		}),
 	)
 	.handler(async ({ data }) => {
-		await requireBrandSession(data.brandId);
+		await requireBrandReader(data.brandId);
 
 		const allPrompts = await db
 			.select()
@@ -572,7 +573,7 @@ export const getPromptWebQueryFn = createServerFn({ method: "GET" })
 		}),
 	)
 	.handler(async ({ data }) => {
-		await requireBrandSession(data.brandId);
+		await requireBrandReader(data.brandId);
 
 		const country = await resolveRequestedLocation(data.brandId, data);
 		const timezone = resolveTimezone(data.timezone, "UTC");

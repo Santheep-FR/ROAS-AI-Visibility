@@ -1,6 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { requireBrandSession } from "@/lib/auth/helpers";
+import { requireBrandReader } from "@/server/brand-reader.server";
 import { lookbackSchema } from "@/lib/lookback";
 import { getCountriesWithRuns } from "@/lib/rollup-read";
 import { resolveBrandWindow } from "@/server/brand-window";
@@ -20,7 +20,7 @@ export const getMarketCoverageFn = createServerFn({ method: "GET" })
 		}),
 	)
 	.handler(async ({ data }) => {
-		await requireBrandSession(data.brandId);
+		await requireBrandReader(data.brandId);
 		const country = await resolveRequestedLocation(data.brandId, { market: data.market });
 		if (!Array.isArray(country)) return { configured: [], withRuns: [] };
 		const { timezone, fromDateStr, toDateStr } = await resolveBrandWindow(data.brandId, data.lookback, data.timezone, {

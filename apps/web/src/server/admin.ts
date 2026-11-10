@@ -15,19 +15,9 @@ import { type PromptRunPlan, resolveBrandPromptRunPlans, type TargetPlan } from 
 import { desc, eq, inArray, type SQL, sql } from "drizzle-orm";
 import { Client } from "pg";
 import { z } from "zod";
-import { isAdmin, requireAuthSession } from "@/lib/auth/helpers";
 import { sendImmediatePromptJob } from "@/lib/job-scheduler";
 import { lastRunsByPromptId, targetColumnsFor, targetFreshness } from "@/server/admin-freshness";
-
-// ============================================================================
-// Admin guard helper
-// ============================================================================
-
-async function requireAdmin() {
-	const session = await requireAuthSession();
-	if (!isAdmin(session)) throw new Error("Unauthorized: Admin access required");
-	return session;
-}
+import { requireAdmin } from "@/server/admin-guard.server";
 
 async function organizationSlugs(organizationIds: string[]): Promise<Map<string, string>> {
 	if (organizationIds.length === 0) return new Map();

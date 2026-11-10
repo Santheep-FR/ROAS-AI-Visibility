@@ -23,7 +23,7 @@ import { brands, competitors, prompts, SYSTEM_TAGS } from "@workspace/lib/db/sch
 import { getEffectiveBrandedStatus } from "@workspace/lib/tag-utils";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
-import { requireBrandSession } from "@/lib/auth/helpers";
+import { requireBrandReader } from "@/server/brand-reader.server";
 import { applyPerPromptKeyedLVCF, citationDateWindow } from "@/lib/chart-utils";
 import type { CitationFlowRow } from "@/lib/citation-flow";
 import {
@@ -350,7 +350,7 @@ function emptyCitationsResult(
 export const getCitationsFn = createServerFn({ method: "GET" })
 	.validator(citationFiltersSchema)
 	.handler(async ({ data }): Promise<CitationsResult> => {
-		await requireBrandSession(data.brandId);
+		await requireBrandReader(data.brandId);
 		const resolved = await resolveCitationScope(data);
 		const { brand, competitorsList, allPrompts, brandDomains, competitorDomains, owned, scope, previousScope } =
 			resolved;
@@ -454,7 +454,7 @@ export type CitationUrlListItem = CitationUrl & { promptCount: number; isNew: bo
 export const getCitationUrlsFn = createServerFn({ method: "GET" })
 	.validator(citationFiltersSchema.extend({ ...listPageSchema, pageType: z.string().optional() }))
 	.handler(async ({ data }): Promise<{ items: CitationUrlListItem[]; total: number }> => {
-		await requireBrandSession(data.brandId);
+		await requireBrandReader(data.brandId);
 		const { scope, previousScope, owned } = await resolveCitationScope(data);
 		if (scope.promptIds.length === 0) return { items: [], total: 0 };
 
@@ -495,7 +495,7 @@ export interface CitationDomainListItem {
 export const getCitationDomainsFn = createServerFn({ method: "GET" })
 	.validator(citationFiltersSchema.extend(listPageSchema))
 	.handler(async ({ data }): Promise<{ items: CitationDomainListItem[]; total: number }> => {
-		await requireBrandSession(data.brandId);
+		await requireBrandReader(data.brandId);
 		const { scope, previousScope, owned } = await resolveCitationScope(data);
 		if (scope.promptIds.length === 0) return { items: [], total: 0 };
 
@@ -532,7 +532,7 @@ export const getGoogleShoppingFn = createServerFn({ method: "GET" })
 		}),
 	)
 	.handler(async ({ data }) => {
-		await requireBrandSession(data.brandId);
+		await requireBrandReader(data.brandId);
 		const { scope, brand, competitorsList, allPrompts } = await resolveCitationScope(data);
 		const promptsById = new Map(allPrompts.map((prompt) => [prompt.id, prompt.value]));
 		const googleModule = buildGoogleModule(
@@ -549,7 +549,7 @@ export const getGoogleShoppingFn = createServerFn({ method: "GET" })
 export const getCitationFlowFn = createServerFn({ method: "GET" })
 	.validator(citationFiltersSchema.extend({ domain: z.string().min(1).max(253) }))
 	.handler(async ({ data }): Promise<CitationFlowRow[]> => {
-		await requireBrandSession(data.brandId);
+		await requireBrandReader(data.brandId);
 		const domain = cleanAndValidateDomain(data.domain);
 		const { scope } = await resolveCitationScope(data);
 		if (scope.promptIds.length === 0 || !domain) return [];

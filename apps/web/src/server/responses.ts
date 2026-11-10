@@ -1,7 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { extractorFor, extractTextContent } from "@workspace/lib/text-extraction";
 import { z } from "zod";
-import { requireBrandSession } from "@/lib/auth/helpers";
+import { requireBrandReader } from "@/server/brand-reader.server";
 import { lookbackSchema } from "@/lib/lookback";
 import {
 	getResponseMatches,
@@ -32,7 +32,7 @@ const searchScopeSchema = z.object({
 });
 
 async function resolveSearch(data: z.infer<typeof searchScopeSchema>) {
-	await requireBrandSession(data.brandId);
+	await requireBrandReader(data.brandId);
 	const query = data.query?.trim() || undefined;
 	const picked = data.prompts ? new Set(data.prompts.split(",")) : null;
 	const prompts = (await resolveFilteredPrompts(data.brandId, { tags: data.tags })).filter(

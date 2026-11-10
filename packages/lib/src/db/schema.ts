@@ -648,3 +648,65 @@ export const backgroundMigrations = pgTable("background_migrations", {
 }).enableRLS();
 
 export type BackgroundMigration = typeof backgroundMigrations.$inferSelect;
+
+/**
+ * A recipient of a read-only dashboard share link. Not an account: there is no
+ * login, and the link is the only credential.
+ *
+ * `token_hash` is the hex SHA-256 of the link's secret; the secret itself is
+ * never stored, and the check constraint rejects anything that isn't a digest.
+ * A null `expires_at` is a link that never expires. A link is live only while
+ * `revoked_at` is null and `expires_at` is null or in the future, which the
+ * reading side must check on every request. Regenerating a link replaces
+ * `token_hash` on the same row.
+ *
+ * `organization_id` scopes who may manage the client. Every assigned brand must
+ * belong to that organization; no database constraint can say so, because brands
+ * are keyed by id alone, so the code that assigns brands has to.
+ */
+export const clients = pgTable(
+	"client",
+	{
+		id: uuid("id").defaultRandom().primaryKey().notNull(),
+		organizationId: text("organization_id")
+			.notNull()
+			.references(() => organization.id),
+		name: text("name").notNull(),
+		tokenHash: text("token_hash").notNull(),
+		createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+		expiresAt: timestamp("expires_at", { withTimezone: true }),
+		revokedAt: timestamp("revoked_at", { withTimezone: true }),
+		lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
+	},
+	(table) => [
+		uniqueIndex("client_token_hash_idx").on(table.tokenHash),
+		index("client_organization_id_idx").on(table.organizationId),
+		check("client_token_hash_is_sha256_hex", sql`${table.tokenHash} ~ '^[0-9a-f]{64}$'`),
+	],
+).enableRLS();
+
+/**
+ * The brands a client's link shows. Deleting either side removes the
+ * assignment, so a link can never reach a brand that no longer exists.
+ */
+export const clientBrands = pgTable(
+	"client_brand",
+	{
+		clientId: uuid("client_id")
+			.notNull()
+			.references(() => clients.id, { onDelete: "cascade" }),
+		brandId: text("brand_id")
+			.notNull()
+			.references(() => brands.id, { onDelete: "cascade" }),
+	},
+	(table) => [
+		primaryKey({ name: "client_brand_pk", columns: [table.clientId, table.brandId] }),
+		index("client_brand_brand_id_idx").on(table.brandId),
+	],
+).enableRLS();
+
+export type Client = typeof clients.$inferSelect;
+export type NewClient = typeof clients.$inferInsert;
+
+export type ClientBrand = typeof clientBrands.$inferSelect;
+export type NewClientBrand = typeof clientBrands.$inferInsert;

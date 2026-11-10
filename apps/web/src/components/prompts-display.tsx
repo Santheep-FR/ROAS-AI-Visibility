@@ -18,7 +18,7 @@ import { useBatchChartData } from "@/hooks/use-batch-chart-data";
 import { useBrand } from "@/hooks/use-brands";
 import { useListFilters } from "@/hooks/use-list-filters";
 import { usePromptsSummary } from "@/hooks/use-prompts-summary";
-import { useBrandParams } from "@/hooks/use-route-params";
+import { useOptionalBrandParams } from "@/hooks/use-route-params";
 import type { ChartSubject } from "@/lib/chart-utils";
 import type { LookbackPeriod } from "@/lib/lookback";
 import { coercePromptOrder, orderPrompts } from "@/lib/prompt-order";
@@ -51,7 +51,7 @@ export function PromptsDisplay({ pageTitle, pageDescription, pageInfoContent }: 
  *  and not `FilterBar` itself. */
 function PromptsContent({ brandId }: { brandId: string | undefined }) {
 	const { data: brand } = useBrand(brandId);
-	const brandParams = useBrandParams();
+	const brandParams = useOptionalBrandParams();
 	const filters = useListFilters();
 	const { model, lookback, tags, search } = filters;
 	// `order` is this route's own search key (not a narrowing filter), so it
@@ -125,14 +125,16 @@ function PromptsContent({ brandId }: { brandId: string | undefined }) {
 					<div className="text-center py-8 text-muted-foreground">
 						<Inbox className="h-12 w-12 mx-auto mb-4 opacity-50" />
 						<p className="mb-4">No prompts yet.</p>
-						<Link
-							to="/app/org/$org/brand/$brand/settings/prompts"
-							params={brandParams}
-							className={cn(buttonVariants({ size: "sm" }), "h-7 flex cursor-pointer")}
-						>
-							<IconEditCircle />
-							<span>Edit</span>
-						</Link>
+						{brandParams && (
+							<Link
+								to="/app/org/$org/brand/$brand/settings/prompts"
+								params={brandParams}
+								className={cn(buttonVariants({ size: "sm" }), "h-7 flex cursor-pointer")}
+							>
+								<IconEditCircle />
+								<span>Edit</span>
+							</Link>
+						)}
 					</div>
 				</div>
 			}
