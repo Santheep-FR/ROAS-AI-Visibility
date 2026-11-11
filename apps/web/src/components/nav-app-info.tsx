@@ -1,4 +1,6 @@
-import { IconScale, IconWorld } from "@tabler/icons-react";
+import { IconWorld } from "@tabler/icons-react";
+
+/*import { IconScale, IconWorld } from "@tabler/icons-react";
 import { useRouteContext } from "@tanstack/react-router";
 import { isElmoHosted, LEGAL_DOCUMENTS, legalUrl, showsLegalLinks } from "@workspace/config/legal";
 import type { ClientConfig } from "@workspace/config/types";
@@ -9,13 +11,13 @@ import {
 	DropdownMenuSeparator,
 	DropdownMenuTrigger,
 } from "@workspace/ui/components/dropdown-menu";
-import { openCookiePreferences } from "@workspace/ui/lib/cookie-consent";
+import { openCookiePreferences } from "@workspace/ui/lib/cookie-consent";*/
 
 export function NavAppInfo() {
-	const context = useRouteContext({ strict: false }) as { clientConfig?: ClientConfig };
+	/*const context = useRouteContext({ strict: false }) as { clientConfig?: ClientConfig };
 	const mode = context.clientConfig?.mode;
 
-	if (!showsLegalLinks(mode)) return null;
+	if (!showsLegalLinks(mode)) return null;*/
 
 	const linkClass =
 		"text-muted-foreground hover:text-foreground inline-flex size-7 items-center justify-center rounded-md transition-colors";
@@ -32,7 +34,7 @@ export function NavAppInfo() {
 			>
 				<IconWorld className="size-4" />
 			</a>
-			<DropdownMenu>
+			{/*<DropdownMenu>
 				<DropdownMenuTrigger className={linkClass} aria-label="Legal" title="Legal">
 					<IconScale className="size-4" />
 				</DropdownMenuTrigger>
@@ -45,7 +47,7 @@ export function NavAppInfo() {
 							{document.title}
 						</DropdownMenuItem>
 					))}
-					{/* Only Elmo-hosted deployments gate anything on consent, so only they have a choice to revisit. */}
+					 Only Elmo-hosted deployments gate anything on consent, so only they have a choice to revisit. 
 					{isElmoHosted(mode) && (
 						<>
 							<DropdownMenuSeparator />
@@ -53,7 +55,7 @@ export function NavAppInfo() {
 						</>
 					)}
 				</DropdownMenuContent>
-			</DropdownMenu>
+			</DropdownMenu>*/}
 		</div>
 	);
 }
