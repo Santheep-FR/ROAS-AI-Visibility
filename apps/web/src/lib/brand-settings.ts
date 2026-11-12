@@ -68,9 +68,20 @@ export function normalizeBrandUpdate(input: BrandUpdateInput): NormalizeBrandUpd
 		updates.aliases = [...new Set(input.aliases.map((a) => a.trim()).filter(Boolean))];
 	}
 
+	// if (input.targetCountries !== undefined) {
+	// 	const countries = normalizeTargetCountries(input.targetCountries);
+	// 	if (!countries.ok) return countries;
+	// 	updates.targetCountries = countries.countries;
+	// }
+
 	if (input.targetCountries !== undefined) {
 		const countries = normalizeTargetCountries(input.targetCountries);
 		if (!countries.ok) return countries;
+
+		if (countries.countries.length === 0) {
+			return { ok: false, error: "Select at least one target country." };
+		}
+
 		updates.targetCountries = countries.countries;
 	}
 

@@ -193,9 +193,9 @@ export function CountryDropdown() {
 							setFilters(locationSearchFromRadio(next));
 						}}
 					>
-						<DropdownMenuRadioItem value={UNSCOPED} className="cursor-pointer">
+						{/* <DropdownMenuRadioItem value={UNSCOPED} className="cursor-pointer">
 							Unscoped
-						</DropdownMenuRadioItem>
+						</DropdownMenuRadioItem> */}
 						{groups.map((group) => (
 							<DropdownMenuGroup key={group.id}>
 								<DropdownMenuRadioItem value={`${MARKET_PREFIX}${group.id}`} className="cursor-pointer font-medium">

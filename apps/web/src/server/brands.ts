@@ -225,6 +225,7 @@ export const createBrandFn = createServerFn({ method: "POST" })
 			website: z.string(),
 			/** Platform picks from the onboarding wizard; omitted → plan defaults. */
 			enabledModels: z.array(z.string().min(1)).max(50).optional(),
+			targetCountries: z.array(z.string().min(1)).min(1),
 		}),
 	)
 	.handler(async ({ data }) => {
@@ -241,6 +242,14 @@ export const createBrandFn = createServerFn({ method: "POST" })
 
 		const defaultDomains = getDefaultBrandDomains();
 		const enabledModels = await resolveCreateEnabledModels(data.brandId, data.enabledModels);
+		const countries = normalizeTargetCountries(data.targetCountries);
+		if (!countries.ok) throw new Error(countries.error);
+
+		if (countries.countries.length === 0) {
+			throw new Error("Select at least one target country.");
+		}
+
+		const targetCountries = countries.countries;
 		const created = await claimNewBrandSlug(() =>
 			db.transaction(async (tx) => {
 				const slug = await findUnusedBrandSlug(data.brandId, slugify(data.brandName, "brand"), tx);
@@ -254,6 +263,7 @@ export const createBrandFn = createServerFn({ method: "POST" })
 							slug,
 							website: urlValidation.formattedUrl,
 							enabled: true,
+							targetCountries,
 							...(enabledModels && { enabledModels }),
 							...(defaultDomains.length > 0 && { additionalDomains: defaultDomains }),
 						})
@@ -295,7 +305,8 @@ export const createBrandInOrgFn = createServerFn({ method: "POST" })
 			/** Platform picks from the creation wizard; omitted → plan defaults. */
 			enabledModels: z.array(z.string().min(1)).max(50).optional(),
 			/** Omitted → the column default, an empty list, which stays unscoped. */
-			targetCountries: z.array(z.string()).optional(),
+			// targetCountries: z.array(z.string()).optional(),
+			targetCountries: z.array(z.string().min(1)).min(1),
 		}),
 	)
 	.handler(async ({ data }) => {
@@ -323,12 +334,20 @@ export const createBrandInOrgFn = createServerFn({ method: "POST" })
 		const baseSlug = slugify(trimmedName, "brand");
 		const defaultDomains = getDefaultBrandDomains();
 		const enabledModels = await resolveCreateEnabledModels(orgId, data.enabledModels);
-		let targetCountries: string[] | undefined;
-		if (data.targetCountries !== undefined) {
-			const countries = normalizeTargetCountries(data.targetCountries);
-			if (!countries.ok) throw new Error(countries.error);
-			targetCountries = countries.countries;
+		// let targetCountries: string[] | undefined;
+		// if (data.targetCountries !== undefined) {
+		// 	const countries = normalizeTargetCountries(data.targetCountries);
+		// 	if (!countries.ok) throw new Error(countries.error);
+		// 	targetCountries = countries.countries;
+		// }
+		const countries = normalizeTargetCountries(data.targetCountries);
+		if (!countries.ok) throw new Error(countries.error);
+
+		if (countries.countries.length === 0) {
+			throw new Error("Select at least one target country.");
 		}
+
+		const targetCountries = countries.countries;
 
 		return claimNewBrandSlug(() =>
 			db.transaction(async (tx) => {
@@ -344,7 +363,8 @@ export const createBrandInOrgFn = createServerFn({ method: "POST" })
 					enabled: true,
 					...(enabledModels && { enabledModels }),
 					...(defaultDomains.length > 0 && { additionalDomains: defaultDomains }),
-					...(targetCountries !== undefined && { targetCountries }),
+					// ...(targetCountries !== undefined && { targetCountries }),
+					targetCountries,
 				});
 
 				return { brandId, brandSlug: slug };

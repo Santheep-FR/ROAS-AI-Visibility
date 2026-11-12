@@ -12,6 +12,7 @@ import { trackEvent } from "@/lib/posthog";
 import { useWriteErrorMessage } from "@/lib/write-errors";
 import { createBrandFn } from "@/server/brands";
 import type { OnboardingPlatformState } from "@/server/platform-picks";
+import { TargetCountriesField } from "@/components/target-countries-field";
 
 interface BrandOnboardingProps {
 	organizationSlug: string;
@@ -23,6 +24,8 @@ interface BrandOnboardingProps {
 export default function BrandOnboarding({ organizationSlug, brandId, brandName, platformState }: BrandOnboardingProps) {
 	const [step, setStep] = useState<"website" | "platforms">("website");
 	const [website, setWebsite] = useState("");
+	const [targetCountries, setTargetCountries] = useState<string[]>([]);
+	const [countryError, setCountryError] = useState("");
 	const [selected, setSelected] = useState<Set<string>>(
 		platformState ? new Set(platformState.defaultSelected) : new Set(),
 	);
@@ -42,6 +45,7 @@ export default function BrandOnboarding({ organizationSlug, brandId, brandName, 
 					brandId,
 					brandName,
 					website,
+					targetCountries,
 					...(enabledModels && enabledModels.length > 0 && { enabledModels }),
 				},
 			});
@@ -68,6 +72,13 @@ export default function BrandOnboarding({ organizationSlug, brandId, brandName, 
 			setError(validation.error);
 			return;
 		}
+
+		if (targetCountries.length === 0) {
+			setCountryError("Please select at least one target country.");
+			return;
+		}
+
+		setCountryError("");
 
 		if (platformState) {
 			setStep("platforms");
@@ -109,6 +120,19 @@ export default function BrandOnboarding({ organizationSlug, brandId, brandName, 
 						onChange={(e) => setWebsite(e.target.value)}
 					/>
 					<p className="text-xs text-muted-foreground">Enter your brand's website</p>
+				</div>
+				<div className="space-y-2">
+					<TargetCountriesField
+						value={targetCountries}
+						onValueChange={(value) => {
+							setTargetCountries(value);
+							setCountryError("");
+						}}
+						disabled={isLoading}
+					/>
+					{countryError && (
+						<p className="text-sm text-destructive">{countryError}</p>
+					)}
 				</div>
 
 				{error && <p className="text-sm text-destructive">{error}</p>}

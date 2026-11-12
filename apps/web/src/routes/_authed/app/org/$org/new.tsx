@@ -38,6 +38,7 @@ function NewBrandPage() {
 	const [step, setStep] = useState<"details" | "platforms">("details");
 	const [details, setDetails] = useState({ brandName: "", website: "" });
 	const [targetCountries, setTargetCountries] = useState<string[]>([]);
+	const [countryError, setCountryError] = useState("");
 	const [platformState, setPlatformState] = useState<NonNullable<OnboardingPlatformState> | null>(null);
 	const [selected, setSelected] = useState<Set<string>>(new Set());
 	const [isLoading, setIsLoading] = useState(false);
@@ -82,6 +83,13 @@ function NewBrandPage() {
 			setError(validation.error);
 			return;
 		}
+
+		if (targetCountries.length === 0) {
+			setCountryError("Please select at least one target country.");
+			return;
+		}
+
+		setCountryError("");
 
 		setIsLoading(true);
 		try {
@@ -167,7 +175,20 @@ function NewBrandPage() {
 					/>
 				</div>
 
-				<TargetCountriesField value={targetCountries} onValueChange={setTargetCountries} disabled={isLoading} />
+				{/* <TargetCountriesField value={targetCountries} onValueChange={setTargetCountries} disabled={isLoading} /> */}
+
+				<TargetCountriesField
+					value={targetCountries}
+					onValueChange={(value) => {
+						setTargetCountries(value);
+						setCountryError("");
+					}}
+					disabled={isLoading}
+				/>
+
+				{countryError && (
+					<p className="text-sm text-destructive">{countryError}</p>
+				)}
 
 				{error && <p className="text-sm text-destructive">{error}</p>}
 
