@@ -8,7 +8,18 @@ import { isValidSlug, MAX_SLUG_LENGTH, slugify } from "@workspace/lib/app-urls";
 import { cleanAndValidateDomain } from "@workspace/lib/citations/domain-categories";
 import { getDefaultDelayHours } from "@workspace/lib/constants";
 import { db } from "@workspace/lib/db/db";
-import { type Brand, type BrandWithPrompts, brands, competitors, prompts } from "@workspace/lib/db/schema";
+// import { type Brand, type BrandWithPrompts, brands, competitors, prompts } from "@workspace/lib/db/schema";
+import {
+	type Brand,
+	type BrandWithPrompts,
+	brandOpportunities,
+	brands,
+	citations,
+	competitors,
+	promptRuns,
+	prompts,
+	rollupDirty,
+} from "@workspace/lib/db/schema";
 import {
 	claimBrandSlug,
 	claimNewBrandSlug,
@@ -21,6 +32,7 @@ import {
 	assertCanCreateBrand,
 	assertCompetitorCap,
 	assertEnabledModelsAllowed,
+	assertCadenceAllowed,
 	decideCompetitorCap,
 	getOrgEntitlements,
 	withQuotaLock,
@@ -385,12 +397,16 @@ export const updateBrandFn = createServerFn({ method: "POST" })
 			additionalDomains: z.array(z.string()).optional(),
 			aliases: z.array(z.string()).optional(),
 			targetCountries: z.array(z.string()).optional(),
+			scrapingEnabled: z.boolean().optional(),
+			delayOverrideHours: z.number().nullable().optional(),
 		}),
 	)
 	.handler(async ({ data }) => {
 		const session = await requireAuthSession();
 		const org = await requireBrandOrganization(session.user.id, data.brandId);
-
+		if (data.delayOverrideHours !== undefined) {
+			await assertCadenceAllowed(org.id, data.delayOverrideHours);
+		}
 		if (data.slug !== undefined && !isValidSlug(data.slug)) throw new Error(INVALID_SLUG);
 
 		const normalized = normalizeBrandUpdate({
@@ -416,7 +432,18 @@ export const updateBrandFn = createServerFn({ method: "POST" })
 					}
 					return tx
 						.update(brands)
-						.set({ ...updateData, ...(data.slug !== undefined && { slug: data.slug }), updatedAt: new Date() })
+						// .set({ ...updateData, ...(data.slug !== undefined && { slug: data.slug }), updatedAt: new Date() })
+						.set({
+							...updateData,
+							...(data.slug !== undefined && { slug: data.slug }),
+							...(data.scrapingEnabled !== undefined && {
+								scrapingEnabled: data.scrapingEnabled,
+							}),
+							...(data.delayOverrideHours !== undefined && {
+								delayOverrideHours: data.delayOverrideHours,
+							}),
+							updatedAt: new Date(),
+						})
 						.where(eq(brands.id, data.brandId))
 						.returning();
 				}),
@@ -429,6 +456,61 @@ export const updateBrandFn = createServerFn({ method: "POST" })
 
 		return result[0];
 	});
+
+/**
+ * Permanently delete a brand and its dependent tracking data.
+ */
+export const deleteBrandFn = createServerFn({ method: "POST" })
+    .validator(
+        z.object({
+            brandId: z.string().min(1),
+            confirmationName: z.string().min(1),
+        }),
+    )
+    .handler(async ({ data }) => {
+        const session = await requireAuthSession();
+        const org = await requireBrandOrganization(session.user.id, data.brandId);
+
+        return db.transaction(async (tx) => {
+            const [brand] = await tx
+                .select()
+                .from(brands)
+                .where(
+                    and(
+                        eq(brands.id, data.brandId),
+                        eq(brands.organizationId, org.id),
+                    ),
+                )
+                .for("update")
+                .limit(1);
+
+            if (!brand) {
+                throw new Error("Brand not found or access denied");
+            }
+
+            if (data.confirmationName !== brand.name) {
+                throw new Error("Brand name confirmation does not match");
+            }
+
+            await tx.delete(citations).where(eq(citations.brandId, brand.id));
+            await tx.delete(promptRuns).where(eq(promptRuns.brandId, brand.id));
+            await tx.delete(prompts).where(eq(prompts.brandId, brand.id));
+            await tx.delete(competitors).where(eq(competitors.brandId, brand.id));
+            await tx.delete(brandOpportunities).where(eq(brandOpportunities.brandId, brand.id));
+			await tx.delete(rollupDirty).where(eq(rollupDirty.brandId, brand.id));
+
+            const [deleted] = await tx
+                .delete(brands)
+                .where(eq(brands.id, brand.id))
+                .returning({ id: brands.id });
+
+            if (!deleted) {
+                throw new Error("Failed to delete brand");
+            }
+
+            return { success: true };
+        });
+    });
 
 /**
  * Get competitors for a brand

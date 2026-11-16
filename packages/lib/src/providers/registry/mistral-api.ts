@@ -16,7 +16,7 @@ const DEFAULT_MODEL = "mistral-medium-latest";
 // generations ship.
 const DEFAULT_RESEARCH_MODEL = "mistral-large-latest";
 
-async function mistralPost(path: string, body: object): Promise<any> {
+async function mistralPost(path: string, body: object, signal?: AbortSignal): Promise<any> {
 	const res = await fetch(`${MISTRAL_BASE_URL}${path}`, {
 		method: "POST",
 		headers: {
@@ -24,6 +24,7 @@ async function mistralPost(path: string, body: object): Promise<any> {
 			"Content-Type": "application/json",
 		},
 		body: JSON.stringify(body),
+		signal,
 	});
 	if (!res.ok) {
 		throw new Error(`Mistral API error (${res.status}): ${await res.text()}`);
@@ -99,7 +100,7 @@ export const mistralApi: Provider = {
 				inputs: prompt,
 				tools: [{ type: "web_search" }],
 				completion_args: { max_tokens: API_PROVIDER_MAX_OUTPUT_TOKENS["mistral-api"] },
-			});
+			}, options?.signal);
 			return { rawOutput: data, webQueries: conversationWebQueries(data), modelVersion: data?.model ?? version };
 		}
 
@@ -107,7 +108,7 @@ export const mistralApi: Provider = {
 			model: version,
 			messages: [{ role: "user", content: prompt }],
 			max_tokens: API_PROVIDER_MAX_OUTPUT_TOKENS["mistral-api"],
-		});
+		}, options?.signal);
 		warnIfOutputCapped("mistral-api", version, data?.choices?.[0]?.finish_reason);
 		return {
 			rawOutput: data,

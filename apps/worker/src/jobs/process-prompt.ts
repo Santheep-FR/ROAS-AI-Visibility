@@ -110,6 +110,42 @@ async function getPromptContext(promptId: string): Promise<PromptContext | null>
 	return { prompt, brand };
 }
 
+/** Read the live scraping switch from the database so all workers stay in sync. */
+async function isBrandScrapingEnabled(brandId: string): Promise<boolean> {
+	const [row] = await db
+		.select({ scrapingEnabled: brands.scrapingEnabled })
+		.from(brands)
+		.where(eq(brands.id, brandId))
+		.limit(1);
+
+	return row?.scrapingEnabled === true;
+}
+
+/** Monitor the switch during provider calls; fail closed if its state cannot be read. */
+async function monitorBrandScraping(
+	brandId: string,
+	controller: AbortController,
+	isFinished: () => boolean,
+): Promise<void> {
+	while (!isFinished() && !controller.signal.aborted) {
+		await new Promise<void>((resolve) => setTimeout(resolve, 5_000));
+
+		if (isFinished() || controller.signal.aborted) return;
+
+		try {
+			if (!(await isBrandScrapingEnabled(brandId))) {
+				console.warn(`Brand ${brandId} scraping was paused; aborting active provider requests`);
+				controller.abort(new Error("Brand scraping paused"));
+				return;
+			}
+		} catch (error) {
+			console.error(`Could not verify scraping status for brand ${brandId}; aborting active provider requests:`, error);
+			controller.abort(new Error("Unable to verify brand scraping status"));
+			return;
+		}
+	}
+}
+
 /**
  * Resolve the prompt's run plan for this firing: entitlements + pool
  * positions + per-target cadence. Everything is looked up fresh so plan
@@ -222,6 +258,7 @@ async function runModelIteration({
 	providerImpl,
 	runIndex,
 	country,
+	signal,
 }: {
 	promptId: string;
 	promptValue: string;
@@ -231,19 +268,27 @@ async function runModelIteration({
 	runIndex: number;
 	/** Null for the unscoped run, which is omitted from the provider request. */
 	country: string | null;
+	signal: AbortSignal;
 }): Promise<void> {
 	const logPrefix = `[${config.model}_${runIndex}]`;
+	let providerCallStarted = false;
 
 	try {
+		if (signal.aborted) {
+			throw signal.reason ?? new Error("Brand scraping paused");
+		}
+
 		const targetedCountry = providerCountry(country);
 		assertCountryTargeting(
 			{ model: config.model, provider: config.provider, webSearch: config.webSearch },
 			targetedCountry,
 		);
+		providerCallStarted = true;
 		const result = await providerImpl.run(config.model, promptValue, {
 			webSearch: config.webSearch,
 			version: config.version,
 			...(targetedCountry ? { country: targetedCountry } : {}),
+			signal,
 		});
 
 		// `webQueries` is stored exactly as the provider reported it — engines do
@@ -284,22 +329,27 @@ async function runModelIteration({
 			config,
 		});
 	} catch (error) {
-		// A single run's failure doesn't fail the job, so report it here to keep
-		// per-provider failure rates visible.
-		Sentry.withScope((scope) => {
-			scope.setTag("queue", "process-prompt");
-			scope.setTag("provider", config.provider);
-			scope.setTag("model", config.model);
-			scope.setContext("run", { promptId, brandId: brand.id, runIndex });
-			Sentry.captureException(error);
-		});
-		await recordUsageEvent({
-			organizationId: brand.organizationId,
-			brandId: brand.id,
-			promptId,
-			eventType: "prompt_run_failed",
-			config,
-		});
+		// Expected cancellation is not an application error. Still attribute usage
+		// if the provider call started: it may already have been accepted/billed.
+		if (!signal.aborted) {
+			Sentry.withScope((scope) => {
+				scope.setTag("queue", "process-prompt");
+				scope.setTag("provider", config.provider);
+				scope.setTag("model", config.model);
+				scope.setContext("run", { promptId, brandId: brand.id, runIndex });
+				Sentry.captureException(error);
+			});
+		}
+
+		if (providerCallStarted) {
+			await recordUsageEvent({
+				organizationId: brand.organizationId,
+				brandId: brand.id,
+				promptId,
+				eventType: "prompt_run_failed",
+				config,
+			});
+		}
 		throw error;
 	}
 }
@@ -325,8 +375,8 @@ async function processPrompt(
 
 	const { prompt, brand } = context;
 
-	if (!prompt.enabled || !brand.enabled) {
-		console.log(`Prompt ${promptId} or brand ${brand.id} is disabled, skipping but rescheduling`);
+	if (!prompt.enabled || !brand.enabled || !brand.scrapingEnabled) {
+		console.log(`Prompt ${promptId}, brand ${brand.id}, or brand scraping is disabled; skipping but rescheduling`);
 		// Still reschedule at the brand cadence - the prompt might be enabled later
 		await scheduleNextRun(promptId, brand.delayOverrideHours ?? getDefaultDelayHours(), 0);
 		return;
@@ -370,6 +420,24 @@ async function processPrompt(
 		`Processing prompt "${prompt.value}" for brand "${brand.name}" — ${dueTargets.length}/${plan.targets.length} targets due`,
 	);
 
+	// Recheck immediately before dispatch to avoid starting work from a stale
+	// brand snapshot. If the DB check fails, fail closed and spend nothing new.
+	try {
+		if (!(await isBrandScrapingEnabled(brand.id))) {
+			console.log(`Brand ${brand.id} scraping is paused; skipping provider dispatch`);
+			await scheduleNextRun(promptId, plan.rescheduleHours, 0);
+			return;
+		}
+	} catch (error) {
+		console.error(`Could not verify scraping status for brand ${brand.id}; skipping provider dispatch:`, error);
+		await scheduleNextRun(promptId, plan.rescheduleHours, 0);
+		return;
+	}
+
+	const controller = new AbortController();
+	let monitoringFinished = false;
+	const monitorPromise = monitorBrandScraping(brand.id, controller, () => monitoringFinished);
+
 	const runPromises = dueTargets.flatMap((target) => {
 		const providerImpl = getProvider(target.config.provider);
 		return Array.from({ length: target.replication }, (_, i) =>
@@ -381,11 +449,18 @@ async function processPrompt(
 				providerImpl,
 				runIndex: i + 1,
 				country: target.country ?? null,
+				signal: controller.signal,
 			}),
 		);
 	});
 
-	const results = await Promise.allSettled(runPromises);
+	let results: PromiseSettledResult<void>[];
+	try {
+		results = await Promise.allSettled(runPromises);
+	} finally {
+		monitoringFinished = true;
+		await monitorPromise;
+	}
 	const failures = results.filter((result): result is PromiseRejectedResult => result.status === "rejected");
 
 	if (failures.length > 0) {

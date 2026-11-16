@@ -18,7 +18,7 @@ import type {
 	StructuredResearchResult,
 } from "../types";
 import { structuredResearch } from "./ai-sdk";
-import { nonEmptyStrings, sanitizeForJson, sleep } from "./scrape-shared";
+import { nonEmptyStrings, sanitizeForJson, sleep, throwIfAborted } from "./scrape-shared";
 
 const DEFAULT_RESEARCH_MODEL = "claude-sonnet-5-5";
 
@@ -44,13 +44,18 @@ async function runAnthropic(prompt: string, model: string, options?: ProviderOpt
 		});
 	}
 
-	const makeRequest = () =>
-		client.messages.create({
-			model,
-			max_tokens: API_PROVIDER_MAX_OUTPUT_TOKENS["anthropic-api"],
-			messages: [{ role: "user", content: prompt }],
-			...(tools.length > 0 ? { tools } : {}),
-		});
+	const makeRequest = () => {
+		throwIfAborted(options?.signal);
+		return client.messages.create(
+			{
+				model,
+				max_tokens: API_PROVIDER_MAX_OUTPUT_TOKENS["anthropic-api"],
+				messages: [{ role: "user", content: prompt }],
+				...(tools.length > 0 ? { tools } : {}),
+			},
+			{ signal: options?.signal },
+		);
+	};
 
 	let response = await makeRequest();
 
@@ -60,7 +65,7 @@ async function runAnthropic(prompt: string, model: string, options?: ProviderOpt
 		const error = Array.isArray(block.content) ? undefined : block.content;
 		if (error?.type !== "web_search_tool_result_error") continue;
 		console.warn(`[anthropic-api] web search error: ${error.error_code}, retrying in 10s...`);
-		await sleep(10_000);
+		await sleep(10_000, options?.signal);
 		response = await makeRequest();
 		break;
 	}

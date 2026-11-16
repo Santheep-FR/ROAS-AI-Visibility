@@ -129,6 +129,7 @@ export const openrouter: Provider = {
 			method: "POST",
 			headers: openrouterHeaders(),
 			body: JSON.stringify(body),
+			signal: options?.signal,
 		});
 
 		if (!res.ok) {

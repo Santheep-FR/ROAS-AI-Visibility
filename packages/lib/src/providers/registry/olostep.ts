@@ -3,7 +3,7 @@ import { getCredential } from "../../secrets";
 import { type Citation, normalizeCitationTitle } from "../../text-extraction";
 import { configuredWhen, reportedWebQueries } from "../config";
 import type { ModelConfig, Provider, ProviderOptions, ScrapeResult } from "../types";
-import { nonEmptyStrings } from "./scrape-shared";
+import { nonEmptyStrings, throwIfAborted } from "./scrape-shared";
 
 const OLOSTEP_PARSERS: Record<string, { parserId: string; urlTemplate: (q: string) => string; credits: number }> = {
 	chatgpt: {
@@ -104,7 +104,8 @@ export const olostep: Provider = {
 		return null;
 	},
 
-	async run(model: string, prompt: string, _options?: ProviderOptions): Promise<ScrapeResult> {
+	async run(model: string, prompt: string, options?: ProviderOptions): Promise<ScrapeResult> {
+		throwIfAborted(options?.signal);
 		const parserConfig = OLOSTEP_PARSERS[model];
 		if (!parserConfig) throw new Error(`Olostep does not support model "${model}"`);
 
@@ -113,11 +114,17 @@ export const olostep: Provider = {
 
 		// Use batch API — the /scrapes endpoint doesn't support all parsers
 		const batch = await client.batches.create([{ url, customId: "1" }], { parser: { id: parserConfig.parserId } });
+		throwIfAborted(options?.signal);
 
+		// The installed Olostep SDK method used here exposes no documented
+		// AbortSignal option. A pause during this wait is observed immediately
+		// after it returns; the remote batch may continue running meanwhile.
 		await batch.waitTillDone({ checkEveryNSecs: 5, timeoutSeconds: 1200 });
+		throwIfAborted(options?.signal);
 
 		let retrieveId: string | undefined;
 		for await (const item of batch.items()) {
+			throwIfAborted(options?.signal);
 			retrieveId = item.retrieve_id;
 			break; // single item batch
 		}
@@ -126,7 +133,9 @@ export const olostep: Provider = {
 
 		// Use client.retrieve (GET) instead of item.retrieve (POST) — the
 		// SDK's BatchItem.retrieve uses POST which the API rejects with 403.
+		throwIfAborted(options?.signal);
 		const retrieved = await client.retrieve(retrieveId, ["json" as any]);
+		throwIfAborted(options?.signal);
 
 		const jsonContent = retrieved.json_content;
 		const parsed = typeof jsonContent === "string" ? JSON.parse(jsonContent) : (jsonContent ?? retrieved);

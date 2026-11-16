@@ -1,4 +1,5 @@
-import type { Provider, ScrapeResult, StructuredResearchOptions, StructuredResearchResult } from "../types";
+import type { Provider, ProviderOptions, ScrapeResult, StructuredResearchOptions, StructuredResearchResult } from "../types";
+import { throwIfAborted } from "./scrape-shared";
 
 /**
  * A no-network provider that returns a fixed, schema-valid research result.
@@ -35,7 +36,8 @@ export const stub: Provider = {
 	},
 
 	// Answers with the prompt itself, so a test chooses the answer the rest of the pipeline reads.
-	async run(_model: string, prompt: string): Promise<ScrapeResult> {
+	async run(_model: string, prompt: string, options?: ProviderOptions): Promise<ScrapeResult> {
+		throwIfAborted(options?.signal);
 		return { rawOutput: { answer_markdown: prompt }, webQueries: [], modelVersion: "stub" };
 	},
 

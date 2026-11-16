@@ -253,6 +253,13 @@
       "when": 1794224199228,
       "tag": "0035_client_sharing",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1794557458273,
+      "tag": "0036_brand_scraping_enabled",
+      "breakpoints": true
     }
   ]
 }

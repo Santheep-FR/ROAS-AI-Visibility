@@ -5,7 +5,7 @@ import { extractCitationsFromBrightdata } from "../../text-extraction";
 import { configuredWhen, reportedWebQueries } from "../config";
 import { assertCountryTargeting } from "../country-targeting";
 import type { ModelConfig, Provider, ProviderOptions, ScrapeResult } from "../types";
-import { type Attempt, nonEmptyStrings, pollDelay, retryTransient, sleep } from "./scrape-shared";
+import { type Attempt, nonEmptyStrings, pollDelay, retryTransient, sleep, throwIfAborted } from "./scrape-shared";
 
 // Google AI Overview isn't a Web Scraper dataset — it's the AI summary block on
 // a normal Google results page, fetched through BrightData's SERP API instead of
@@ -48,18 +48,25 @@ const BRIGHTDATA_REQUEST_URL = "https://api.brightdata.com/request";
  * parsed SERP carries an `ai_overview` object when Google shows one. A country
  * replaces `gl`; `hl` stays `en`. An unscoped run keeps `gl=us`.
  */
-function runGoogleAiOverview(prompt: string, country: string | null): Promise<ScrapeResult> {
+function runGoogleAiOverview(prompt: string, country: string | null, signal?: AbortSignal): Promise<ScrapeResult> {
 	const zone = process.env.BRIGHTDATA_SERP_ZONE ?? "sdk_serp";
 	const gl = country ? country.toLowerCase() : "us";
 	const url = `https://www.google.com/search?q=${encodeURIComponent(prompt)}&brd_json=1&brd_ai_overview=2&gl=${gl}&hl=en`;
 
 	return retryTransient(
-		() => attemptGoogleAiOverview(zone, url),
+		() => attemptGoogleAiOverview(zone, url, signal),
 		(lastError) => `BrightData SERP request failed after 3 attempts — ${lastError}`,
+		signal,
 	);
 }
 
-async function attemptGoogleAiOverview(zone: string, url: string): Promise<Attempt<ScrapeResult>> {
+async function attemptGoogleAiOverview(
+	zone: string,
+	url: string,
+	signal?: AbortSignal,
+): Promise<Attempt<ScrapeResult>> {
+	throwIfAborted(signal);
+
 	const res = await fetch(BRIGHTDATA_REQUEST_URL, {
 		method: "POST",
 		headers: {
@@ -70,8 +77,11 @@ async function attemptGoogleAiOverview(zone: string, url: string): Promise<Attem
 		// it the response comes back empty. `format: "raw"` returns the brd_json
 		// SERP directly as the body.
 		body: JSON.stringify({ zone, url, method: "GET", format: "raw" }),
+		signal,
 	});
+
 	const text = await res.text();
+	throwIfAborted(signal);
 
 	let parsed: unknown;
 	if (res.ok && text.trim()) {
@@ -184,24 +194,29 @@ export const brightdata: Provider = {
 	},
 
 	async run(model: string, prompt: string, options?: ProviderOptions): Promise<ScrapeResult> {
+		const signal = options?.signal;
+		throwIfAborted(signal);
+
 		const country = providerCountry(options?.country);
 		assertCountryTargeting({ model, provider: "brightdata", webSearch: options?.webSearch ?? false }, country);
+
 		if (model === AI_OVERVIEW_MODEL) {
-			return runGoogleAiOverview(prompt, country);
+			return runGoogleAiOverview(prompt, country, signal);
 		}
 
 		const datasetId = options?.version ?? BD_DATASET_IDS[model];
 		if (!datasetId) {
 			throw new Error(
 				`BrightData: no dataset ID for model "${model}". ` +
-					`Either use a known model (${Object.keys(BD_DATASET_IDS).join(", ")}) ` +
-					`or pass a dataset ID as the version slug: ${model}:brightdata:gd_abc123`,
+				`Either use a known model (${Object.keys(BD_DATASET_IDS).join(", ")}) ` +
+				`or pass a dataset ID as the version slug: ${model}:brightdata:gd_abc123`,
 			);
 		}
 
 		const client = createClient();
 		let snapshotId: string | undefined;
 		let consumed = false;
+
 		try {
 			snapshotId = await triggerSnapshot(
 				datasetId,
@@ -209,9 +224,17 @@ export const brightdata: Provider = {
 				prompt,
 				options?.webSearch ?? false,
 				DATASET_COUNTRY_MODELS.has(model) ? country : null,
+				signal,
 			);
-			await pollUntilReady(snapshotId);
+
+			await pollUntilReady(snapshotId, signal);
+
+			// The SDK fetch method may not support AbortSignal directly.
+			// Check before and after it so an aborted run cannot be stored as successful.
+			throwIfAborted(signal);
 			const payload = await client.scrape.snapshot.fetch(snapshotId, { format: "json" });
+			throwIfAborted(signal);
+
 			consumed = true;
 
 			const record = (Array.isArray(payload) ? payload[0] : payload) ?? {};
@@ -251,7 +274,10 @@ async function triggerSnapshot(
 	prompt: string,
 	webSearch: boolean,
 	country: string | null,
+	signal?: AbortSignal,
 ): Promise<string> {
+	throwIfAborted(signal);
+
 	const response = await fetch(
 		`https://api.brightdata.com/datasets/v3/trigger?dataset_id=${datasetId}&notify=false&include_errors=true&format=json`,
 		{
@@ -270,12 +296,18 @@ async function triggerSnapshot(
 					...(country ? { country } : {}),
 				},
 			]),
+			signal,
 		},
 	);
 
 	if (!response.ok) {
 		throw new Error(`BrightData trigger failed (${response.status}): ${await response.text()}`);
 	}
+
+	// const { snapshot_id } = (await response.json()) as { snapshot_id: string };
+	// throwIfAborted(signal);
+
+	// return snapshot_id;
 	const { snapshot_id } = (await response.json()) as { snapshot_id: string };
 	return snapshot_id;
 }
@@ -291,19 +323,26 @@ const TERMINAL_FAILURE = new Set(["failed", "error", "cancelled"]);
  *  documented limit. Too low and their reason never reaches us. */
 const POLL_TIMEOUT_MS = 12 * 60 * 1000;
 
-async function pollUntilReady(snapshotId: string): Promise<void> {
+async function pollUntilReady(snapshotId: string, signal?: AbortSignal): Promise<void> {
 	const deadline = Date.now() + POLL_TIMEOUT_MS;
 
 	for (let attempt = 0; Date.now() < deadline; attempt++) {
-		const status = await getSnapshotStatus(snapshotId);
+		throwIfAborted(signal);
+
+		const status = await getSnapshotStatus(snapshotId, signal);
+
+		throwIfAborted(signal);
+
 		if (status === "ready") return;
+
 		if (TERMINAL_FAILURE.has(status)) {
 			throw new Error(`BrightData snapshot ${snapshotId} ${status}`);
 		}
 
-		await sleep(pollDelay(attempt));
+		await sleep(pollDelay(attempt), signal);
 	}
 
+	throwIfAborted(signal);
 	throw new Error(`BrightData snapshot ${snapshotId} timed out`);
 }
 
@@ -313,22 +352,34 @@ async function pollUntilReady(snapshotId: string): Promise<void> {
  *  live API also returns statuses like "starting", which would otherwise fail the
  *  run instantly instead of waiting. A transient HTTP/parse error is reported as a
  *  non-terminal status so we keep polling rather than abandon the snapshot. */
-async function getSnapshotStatus(snapshotId: string): Promise<string> {
+async function getSnapshotStatus(snapshotId: string, signal?: AbortSignal): Promise<string> {
 	try {
+		throwIfAborted(signal);
+
 		const res = await fetch(`https://api.brightdata.com/datasets/v3/progress/${snapshotId}`, {
 			headers: { Authorization: `Bearer ${getCredential("BRIGHTDATA_API_TOKEN")}` },
+			signal,
 		});
+
+		throwIfAborted(signal);
+
 		if (!res.ok) return "pending";
+
 		const body = (await res.json()) as { status?: string };
+
+		throwIfAborted(signal);
+
 		return body.status ?? "pending";
 	} catch {
+		// Do not swallow cancellation as a transient polling error.
+		throwIfAborted(signal);
 		return "pending";
 	}
 }
 
 /** Best-effort cancel of a triggered snapshot we're abandoning, so it stops
- *  counting against BrightData's per-dataset running-jobs cap. Cancellation is
- *  cleanup, not part of the run's success path, so errors are swallowed. */
+ *  counting against BrightData's per-dataset running-jobs cap. Cancellation
+ *  is cleanup, not part of the run's success path, so errors are swallowed. */
 async function cancelSnapshot(client: bdclient, snapshotId: string): Promise<void> {
 	try {
 		await client.scrape.snapshot.cancel(snapshotId);

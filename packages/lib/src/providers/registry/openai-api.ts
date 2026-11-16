@@ -68,6 +68,7 @@ async function runOpenAI(prompt: string, model: string, options?: ProviderOption
 		// which reads process.env internally) so overlay credentials apply here.
 		model: getOpenAIResponsesModel(model),
 		prompt,
+		abortSignal: options?.signal,
 		maxOutputTokens: API_PROVIDER_MAX_OUTPUT_TOKENS["openai-api"],
 		toolChoice: webSearch ? "auto" : "none",
 		...(webSearch

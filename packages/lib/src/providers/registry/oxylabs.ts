@@ -2,7 +2,7 @@ import { getCredential } from "../../secrets";
 import { type Citation, extractCitationsFromOxylabs } from "../../text-extraction";
 import { configuredWhen, reportedWebQueries } from "../config";
 import type { ModelConfig, Provider, ProviderOptions, ScrapeResult } from "../types";
-import { failureDetails, isTransientStatus, pollDelay, queriesFromKeys, responseError, sleep } from "./scrape-shared";
+import { failureDetails, isTransientStatus, pollDelay, queriesFromKeys, responseError, sleep, throwIfAborted } from "./scrape-shared";
 
 // Oxylabs Web Scraper API sources for AI surfaces.
 // ChatGPT and Perplexity use `prompt`; the Google surfaces use `query` and
@@ -42,11 +42,13 @@ function requestHeaders(): Record<string, string> {
 	};
 }
 
-async function submitJob(body: Record<string, any>): Promise<OxylabsJob> {
+async function submitJob(body: Record<string, any>, signal?: AbortSignal): Promise<OxylabsJob> {
+	throwIfAborted(signal);
 	const res = await fetch(OXYLABS_JOBS_URL, {
 		method: "POST",
 		headers: requestHeaders(),
 		body: JSON.stringify(body),
+		signal,
 	});
 
 	if (!res.ok) {
@@ -58,10 +60,12 @@ async function submitJob(body: Record<string, any>): Promise<OxylabsJob> {
 	return job;
 }
 
-async function getJob(jobId: string): Promise<OxylabsJob | null> {
+async function getJob(jobId: string, signal?: AbortSignal): Promise<OxylabsJob | null> {
+	throwIfAborted(signal);
 	try {
 		const res = await fetch(`${OXYLABS_JOBS_URL}/${jobId}`, {
 			headers: requestHeaders(),
+			signal,
 		});
 		if (res.status === 204 || isTransientStatus(res.status)) return null;
 		if (!res.ok) {
@@ -69,55 +73,61 @@ async function getJob(jobId: string): Promise<OxylabsJob | null> {
 		}
 		return (await res.json()) as OxylabsJob;
 	} catch (error) {
+		if (signal?.aborted) throw signal.reason ?? error;
 		if (error instanceof Error && error.message.startsWith("Oxylabs job status request failed")) throw error;
 		return null;
 	}
 }
 
-async function waitForJob(initialJob: OxylabsJob, deadline: number): Promise<void> {
+async function waitForJob(initialJob: OxylabsJob, deadline: number, signal?: AbortSignal): Promise<void> {
 	let job = initialJob;
 	let attempt = 0;
 
 	while (Date.now() < deadline) {
+		throwIfAborted(signal);
 		const status = job.status?.toLowerCase();
 		if (status === "done") return;
 		if (status === "faulted") {
 			throw new Error(`Oxylabs job ${job.id} faulted${failureDetails(job.statuses)}`);
 		}
 
-		await sleep(Math.min(pollDelay(attempt++), deadline - Date.now()));
-		job = (await getJob(job.id!)) ?? job;
+		await sleep(Math.min(pollDelay(attempt++), deadline - Date.now()), signal);
+		job = (await getJob(job.id!, signal)) ?? job;
 	}
 
 	throw new Error(`Oxylabs job ${initialJob.id} timed out after ${OXYLABS_JOB_TIMEOUT_MS / 1000}s`);
 }
 
-async function fetchResults(jobId: string, deadline: number): Promise<OxylabsPayload> {
+async function fetchResults(jobId: string, deadline: number, signal?: AbortSignal): Promise<OxylabsPayload> {
 	let attempt = 0;
 	while (Date.now() < deadline) {
+		throwIfAborted(signal);
 		try {
 			const res = await fetch(`${OXYLABS_JOBS_URL}/${jobId}/results`, {
 				headers: requestHeaders(),
+				signal,
 			});
 			if (res.ok) return (await res.json()) as OxylabsPayload;
 			if (res.status !== 204 && !isTransientStatus(res.status)) {
 				throw new Error(`Oxylabs results request failed (${await responseError(res)})`);
 			}
 		} catch (error) {
+			if (signal?.aborted) throw signal.reason ?? error;
 			if (error instanceof Error && error.message.startsWith("Oxylabs results request failed")) throw error;
 		}
 
-		await sleep(Math.min(pollDelay(attempt++), deadline - Date.now()));
+		await sleep(Math.min(pollDelay(attempt++), deadline - Date.now()), signal);
 	}
 
 	throw new Error(`Oxylabs results for job ${jobId} were not ready before the job timeout`);
 }
 
-async function runAsyncQuery(body: Record<string, any>): Promise<OxylabsPayload> {
+async function runAsyncQuery(body: Record<string, any>, signal?: AbortSignal): Promise<OxylabsPayload> {
 	const deadline = Date.now() + OXYLABS_JOB_TIMEOUT_MS;
-	const job = await submitJob(body);
-	await waitForJob(job, deadline);
-	return fetchResults(job.id!, deadline);
+	throwIfAborted(signal);
+	const job = await submitJob(body, signal);
+	await waitForJob(job, deadline, signal);
+	return fetchResults(job.id!, deadline, signal);
 }
 
 // Oxylabs exposes search queries under different keys depending on the source.
@@ -163,7 +173,7 @@ export const oxylabs: Provider = {
 		// always search, so we don't send the flag for them.
 		if (model === "chatgpt") body.search = options?.webSearch ?? false;
 
-		const payload = await runAsyncQuery(body);
+		const payload = await runAsyncQuery(body, options?.signal);
 		const content = payload.results?.[0]?.content ?? {};
 
 		const citations: Citation[] = extractCitationsFromOxylabs(payload);

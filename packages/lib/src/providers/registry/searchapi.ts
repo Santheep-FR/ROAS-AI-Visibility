@@ -2,7 +2,7 @@ import { getCredential } from "../../secrets";
 import { type Citation, extractCitationsFromSearchapi, searchapiText } from "../../text-extraction";
 import { configuredWhen, reportedWebQueries } from "../config";
 import type { ModelConfig, Provider, ProviderOptions, ScrapeResult } from "../types";
-import { type Attempt, failureDetails, isTransientStatus, nonEmptyStrings, retryTransient } from "./scrape-shared";
+import { type Attempt, failureDetails, isTransientStatus, nonEmptyStrings, retryTransient, throwIfAborted } from "./scrape-shared";
 
 const SEARCHAPI_URL = "https://www.searchapi.io/api/v1/search";
 
@@ -31,16 +31,21 @@ const SEARCHAPI_TARGETS: Record<string, SearchapiTarget> = {
 
 const AI_OVERVIEW_ENGINE = "google_ai_overview";
 
-async function attemptSearch(params: URLSearchParams): Promise<Attempt<Record<string, any>>> {
+async function attemptSearch(params: URLSearchParams, signal?: AbortSignal): Promise<Attempt<Record<string, any>>> {
 	let res: Response;
 	let raw: string;
 	try {
+		throwIfAborted(signal);
+		const requestSignal = signal
+			? AbortSignal.any([signal, AbortSignal.timeout(SEARCHAPI_TIMEOUT_MS)])
+			: AbortSignal.timeout(SEARCHAPI_TIMEOUT_MS);
 		res = await fetch(`${SEARCHAPI_URL}?${params}`, {
 			headers: { Authorization: `Bearer ${getCredential("SEARCHAPI_API_KEY")}` },
-			signal: AbortSignal.timeout(SEARCHAPI_TIMEOUT_MS),
+			signal: requestSignal,
 		});
 		raw = await res.text();
 	} catch (error) {
+		if (signal?.aborted) throw signal.reason ?? error;
 		return { error: error instanceof Error ? error.message : String(error) };
 	}
 
@@ -60,21 +65,24 @@ async function attemptSearch(params: URLSearchParams): Promise<Attempt<Record<st
 	return { result: body };
 }
 
-async function search(params: URLSearchParams): Promise<Record<string, any>> {
+async function search(params: URLSearchParams, signal?: AbortSignal): Promise<Record<string, any>> {
 	return retryTransient(
-		() => attemptSearch(params),
+		() => attemptSearch(params, signal),
 		(lastError) => `SearchApi request failed after retries (${lastError})`,
+		signal,
 	);
 }
 
 // Tokens expire in under a minute, so this runs straight after the SERP call.
-async function redeemAiOverviewToken(payload: Record<string, any>): Promise<Record<string, any>> {
+async function redeemAiOverviewToken(payload: Record<string, any>, signal?: AbortSignal): Promise<Record<string, any>> {
+	throwIfAborted(signal);
 	const overview = payload.ai_overview;
 	const pageToken = overview?.page_token;
 	if (typeof pageToken !== "string" || !pageToken || searchapiText(overview)) return payload;
 
 	const followUp = await search(
 		new URLSearchParams({ engine: AI_OVERVIEW_ENGINE, page_token: pageToken, link: "resolved" }),
+		signal,
 	);
 	const answer = followUp.ai_overview && typeof followUp.ai_overview === "object" ? followUp.ai_overview : followUp;
 	return { ...payload, ai_overview: answer };
@@ -140,8 +148,8 @@ export const searchapi: Provider = {
 		const params = new URLSearchParams({ engine: target.engine, q: prompt, ...target.params });
 		if (model === "chatgpt") params.set("web_search", String(options?.webSearch ?? false));
 
-		const serp = await search(params);
-		const payload = target.nested === "ai_overview" ? await redeemAiOverviewToken(serp) : serp;
+		const serp = await search(params, options?.signal);
+		const payload = target.nested === "ai_overview" ? await redeemAiOverviewToken(serp, options?.signal) : serp;
 
 		const { answer } = readAnswer(payload, target);
 		const stored = storedOutput(payload, target);

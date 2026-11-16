@@ -1,5 +1,42 @@
-export function sleep(ms: number): Promise<void> {
-	return new Promise((resolve) => setTimeout(resolve, ms));
+export function throwIfAborted(signal?: AbortSignal): void {
+	if (!signal?.aborted) return;
+
+	const error = signal.reason instanceof Error ? signal.reason : new Error("Operation aborted");
+
+	error.name = "AbortError";
+	throw error;
+}
+
+export function sleep(ms: number, signal?: AbortSignal): Promise<void> {
+	if (!signal) {
+		return new Promise((resolve) => setTimeout(resolve, ms));
+	}
+
+	try {
+		throwIfAborted(signal);
+	} catch (error) {
+		return Promise.reject(error);
+	}
+
+	return new Promise((resolve, reject) => {
+		const timer = setTimeout(() => {
+			signal.removeEventListener("abort", onAbort);
+			resolve();
+		}, ms);
+
+		const onAbort = () => {
+			clearTimeout(timer);
+			signal.removeEventListener("abort", onAbort);
+
+			try {
+				throwIfAborted(signal);
+			} catch (error) {
+				reject(error);
+			}
+		};
+
+		signal.addEventListener("abort", onAbort, { once: true });
+	});
 }
 
 const POLL_BASE_DELAY_MS = 2000;
@@ -30,7 +67,7 @@ export function nonEmptyStrings(value: unknown): string[] {
 }
 
 /** Surfaces report the model's searches under different names, so try each in turn. */
-export function queriesFromKeys(payload: Record<string, any>, keys: readonly string[]): string[] {
+export function queriesFromKeys(payload: Record<string, unknown>, keys: readonly string[]): string[] {
 	for (const key of keys) {
 		const queries = nonEmptyStrings(payload[key]);
 		if (queries.length > 0) return queries;
@@ -49,19 +86,31 @@ const TRANSIENT_RETRY_ATTEMPTS = 3;
 const TRANSIENT_RETRY_BASE_DELAY_MS = 1500;
 
 /**
- * For upstreams that fail intermittently for reasons a second try clears (an
- * edge error page, a task-level "Internal SE Server Error").
+ * For upstreams that fail intermittently for reasons a second try clears.
+ * Cancellation stops further attempts and retry delays.
  */
 export async function retryTransient<T>(
 	attempt: (attemptIndex: number) => Promise<Attempt<T>>,
 	describeExhausted: (lastError: string) => string,
+	signal?: AbortSignal,
 ): Promise<T> {
 	let lastError = "";
+
 	for (let i = 0; i < TRANSIENT_RETRY_ATTEMPTS; i++) {
+		throwIfAborted(signal);
+
 		const outcome = await attempt(i);
+
+		throwIfAborted(signal);
+
 		if ("result" in outcome) return outcome.result;
+
 		lastError = outcome.error;
-		if (i < TRANSIENT_RETRY_ATTEMPTS - 1) await sleep(TRANSIENT_RETRY_BASE_DELAY_MS * (i + 1));
+
+		if (i < TRANSIENT_RETRY_ATTEMPTS - 1) {
+			await sleep(TRANSIENT_RETRY_BASE_DELAY_MS * (i + 1), signal);
+		}
 	}
+
 	throw new Error(describeExhausted(lastError));
 }

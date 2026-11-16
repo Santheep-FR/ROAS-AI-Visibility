@@ -1,8 +1,8 @@
 import { getCredential } from "../../secrets";
 import { type Citation, cloroAnswer, extractCitationsFromCloro } from "../../text-extraction";
 import { configuredWhen, reportedWebQueries } from "../config";
-import type { ModelConfig, Provider, ScrapeResult } from "../types";
-import { failureDetails, isTransientStatus, pollDelay, queriesFromKeys, responseError, sleep } from "./scrape-shared";
+import type { ModelConfig, Provider, ProviderOptions, ScrapeResult } from "../types";
+import { failureDetails, isTransientStatus, pollDelay, queriesFromKeys, responseError, sleep, throwIfAborted } from "./scrape-shared";
 
 // Cloro monitors live AI answer engines. Each Elmo model maps to a Cloro task
 // type: the chatbots (ChatGPT, Perplexity, Copilot, Gemini) and Google AI Mode
@@ -86,11 +86,13 @@ function requestHeaders(): Record<string, string> {
 	};
 }
 
-async function submitTask(taskType: string, payload: Record<string, any>): Promise<CloroTask> {
+async function submitTask(taskType: string, payload: Record<string, any>, signal?: AbortSignal): Promise<CloroTask> {
+	throwIfAborted(signal);
 	const res = await fetch(CLORO_TASK_URL, {
 		method: "POST",
 		headers: requestHeaders(),
 		body: JSON.stringify({ taskType, payload }),
+		signal,
 	});
 
 	if (!res.ok) {
@@ -102,22 +104,29 @@ async function submitTask(taskType: string, payload: Record<string, any>): Promi
 	return body.task;
 }
 
-async function getTask(taskId: string): Promise<CloroTaskResponse | null> {
+async function getTask(taskId: string, signal?: AbortSignal): Promise<CloroTaskResponse | null> {
+	throwIfAborted(signal);
 	try {
-		const res = await fetch(`${CLORO_TASK_URL}/${taskId}`, { headers: requestHeaders() });
+		const res = await fetch(`${CLORO_TASK_URL}/${taskId}`, { headers: requestHeaders(), signal });
 		if (res.status === 204 || isTransientStatus(res.status)) return null;
 		if (!res.ok) {
 			throw new Error(`Cloro task status request failed (${await responseError(res)})`);
 		}
 		return (await res.json()) as CloroTaskResponse;
 	} catch (error) {
+		if (signal?.aborted) throw signal.reason ?? error;
 		if (error instanceof Error && error.message.startsWith("Cloro task status request failed")) throw error;
 		return null;
 	}
 }
 
-async function runAsyncTask(taskType: string, payload: Record<string, any>): Promise<Record<string, any>> {
-	const submitted = await submitTask(taskType, payload);
+async function runAsyncTask(
+	taskType: string,
+	payload: Record<string, any>,
+	signal?: AbortSignal,
+): Promise<Record<string, any>> {
+	throwIfAborted(signal);
+	const submitted = await submitTask(taskType, payload, signal);
 	const taskId = submitted.id!;
 	const startedAt = Date.now();
 	const hardDeadline = startedAt + CLORO_TOTAL_TIMEOUT_MS;
@@ -126,6 +135,7 @@ async function runAsyncTask(taskType: string, payload: Record<string, any>): Pro
 	let attempt = 0;
 
 	while (true) {
+		throwIfAborted(signal);
 		// Settled states are checked before the deadlines, so an answer that
 		// arrives on the last poll is returned rather than thrown away.
 		const status = latest.task?.status?.toUpperCase();
@@ -149,8 +159,8 @@ async function runAsyncTask(taskType: string, payload: Record<string, any>): Pro
 			);
 		}
 
-		await sleep(Math.min(pollDelay(attempt++), remaining));
-		latest = (await getTask(taskId)) ?? latest;
+		await sleep(Math.min(pollDelay(attempt++), remaining), signal);
+		latest = (await getTask(taskId, signal)) ?? latest;
 	}
 }
 
@@ -182,7 +192,7 @@ export const cloro: Provider = {
 		return null;
 	},
 
-	async run(model: string, prompt: string): Promise<ScrapeResult> {
+	async run(model: string, prompt: string, options?: ProviderOptions): Promise<ScrapeResult> {
 		const task = CLORO_TASKS[model];
 		if (!task) {
 			throw new Error(`Cloro: no task mapping for model "${model}". Supported: ${Object.keys(CLORO_TASKS).join(", ")}`);
@@ -195,7 +205,7 @@ export const cloro: Provider = {
 			...task.params,
 		};
 
-		const response = await runAsyncTask(task.taskType, payload);
+		const response = await runAsyncTask(task.taskType, payload, options?.signal);
 		const answer = cloroAnswer(response) ?? {};
 
 		const citations: Citation[] = extractCitationsFromCloro(response);

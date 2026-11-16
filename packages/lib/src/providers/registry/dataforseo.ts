@@ -19,7 +19,7 @@ import {
 	fanOutQueries,
 	isDataforseoConfigured,
 } from "./dataforseo-shared";
-import { type Attempt, retryTransient, sanitizeForJson } from "./scrape-shared";
+import { type Attempt, retryTransient, sanitizeForJson, throwIfAborted } from "./scrape-shared";
 
 /**
  * Models served via the SERP Google AI Mode endpoint (SerpApi). These always
@@ -111,9 +111,9 @@ const LLM_CALLS = {
 		api.geminiLlmResponsesLive(body.map((b) => new client.AiOptimizationGeminiLlmResponsesLiveRequestInfo(b))),
 } as const;
 
-async function runGoogleAiMode(prompt: string): Promise<ScrapeResult> {
+async function runGoogleAiMode(prompt: string, signal?: AbortSignal): Promise<ScrapeResult> {
 	assertPromptLength(prompt);
-	const api = createDfsSerpApi();
+	const api = createDfsSerpApi(signal);
 	const requestInfo = new client.SerpGoogleAiModeLiveAdvancedRequestInfo({
 		keyword: prompt,
 		location_code: DFS_LOCATION_CODE,
@@ -135,9 +135,9 @@ async function runGoogleAiMode(prompt: string): Promise<ScrapeResult> {
 	};
 }
 
-function runGoogleAiOverview(prompt: string): Promise<ScrapeResult> {
+function runGoogleAiOverview(prompt: string, signal?: AbortSignal): Promise<ScrapeResult> {
 	assertPromptLength(prompt);
-	const api = createDfsSerpApi();
+	const api = createDfsSerpApi(signal);
 	const requestInfo = new client.SerpGoogleOrganicLiveAdvancedRequestInfo({
 		keyword: prompt,
 		location_code: DFS_LOCATION_CODE,
@@ -153,16 +153,19 @@ function runGoogleAiOverview(prompt: string): Promise<ScrapeResult> {
 	// it, so a transient blip doesn't fail the run (matches the BrightData AI
 	// Overview runner).
 	return retryTransient(
-		() => attemptGoogleAiOverview(api, requestInfo),
+		() => attemptGoogleAiOverview(api, requestInfo, signal),
 		(lastError) => `DataForSEO API Error: ${lastError}`,
+		signal,
 	);
 }
 
 async function attemptGoogleAiOverview(
 	api: ReturnType<typeof createDfsSerpApi>,
 	requestInfo: client.SerpGoogleOrganicLiveAdvancedRequestInfo,
+	signal?: AbortSignal,
 ): Promise<Attempt<ScrapeResult>> {
 	try {
+		throwIfAborted(signal);
 		const response = await api.googleOrganicLiveAdvanced([requestInfo]);
 		const outcome = dfsResultOrError(response);
 		if ("error" in outcome) return outcome;
@@ -195,12 +198,17 @@ async function attemptGoogleAiOverview(
  */
 const GROUNDING_REDIRECT_PREFIX = "https://vertexaisearch.cloud.google.com/grounding-api-redirect/";
 
-async function resolveGroundingRedirect(url: string): Promise<string> {
+async function resolveGroundingRedirect(url: string, signal?: AbortSignal): Promise<string> {
 	try {
-		const res = await fetch(url, { method: "GET", redirect: "manual", signal: AbortSignal.timeout(8000) });
+		throwIfAborted(signal);
+		const requestSignal = signal
+			? AbortSignal.any([signal, AbortSignal.timeout(8000)])
+			: AbortSignal.timeout(8000);
+		const res = await fetch(url, { method: "GET", redirect: "manual", signal: requestSignal });
 		const location = res.headers.get("location");
 		return location?.startsWith("http") ? location : url;
-	} catch {
+	} catch (error) {
+		if (signal?.aborted) throw signal.reason ?? error;
 		return url;
 	}
 }
@@ -216,14 +224,14 @@ function collectGroundingAnnotations(raw: unknown): RawAnnotation[] {
 	return annotations.filter((ann) => typeof ann?.url === "string" && ann.url.startsWith(GROUNDING_REDIRECT_PREFIX));
 }
 
-async function resolveGroundingRedirects(raw: unknown): Promise<void> {
+async function resolveGroundingRedirects(raw: unknown, signal?: AbortSignal): Promise<void> {
 	const redirected = collectGroundingAnnotations(raw);
 	if (redirected.length === 0) return;
 
 	const resolved = new Map<string, string>();
 	await Promise.all(
 		[...new Set(redirected.map((a) => a.url as string))].map(async (u) =>
-			resolved.set(u, await resolveGroundingRedirect(u)),
+			resolved.set(u, await resolveGroundingRedirect(u, signal)),
 		),
 	);
 	for (const ann of redirected) {
@@ -233,7 +241,7 @@ async function resolveGroundingRedirects(raw: unknown): Promise<void> {
 
 async function runLlmResponse(model: string, prompt: string, options?: ProviderOptions): Promise<ScrapeResult> {
 	const spec = LLM_MODELS[model];
-	const api = createDfsAiApi();
+	const api = createDfsAiApi(options?.signal);
 	const modelName = options?.version ?? spec.defaultModelName;
 	const webSearch = options?.webSearch ?? false;
 
@@ -251,7 +259,7 @@ async function runLlmResponse(model: string, prompt: string, options?: ProviderO
 	const raw = sanitizeForJson(response);
 	// Replace Gemini's Vertex grounding-redirect citation URLs with the real
 	// source URLs before extraction (no-op for ChatGPT/Perplexity).
-	await resolveGroundingRedirects(raw);
+	await resolveGroundingRedirects(raw, options?.signal);
 	const citations = extractCitationsFromDataforseoLlm(raw);
 
 	return {
@@ -261,8 +269,8 @@ async function runLlmResponse(model: string, prompt: string, options?: ProviderO
 	};
 }
 
-async function runLlmScraper(model: keyof typeof SCRAPER_CALLS, prompt: string): Promise<ScrapeResult> {
-	const response = await SCRAPER_CALLS[model](createDfsAiApi(), prompt);
+async function runLlmScraper(model: keyof typeof SCRAPER_CALLS, prompt: string, signal?: AbortSignal): Promise<ScrapeResult> {
+	const response = await SCRAPER_CALLS[model](createDfsAiApi(signal), prompt);
 	const result = dfsFirstResult<{ model?: string; fan_out_queries?: unknown }>(response);
 	const raw = sanitizeForJson(response);
 	const citations = extractCitationsFromDataforseoScraper(raw);
@@ -305,19 +313,20 @@ export const dataforseo: Provider = {
 	},
 
 	async run(model: string, prompt: string, options?: ProviderOptions): Promise<ScrapeResult> {
+		throwIfAborted(options?.signal);
 		const country = providerCountry(options?.country);
 		assertCountryTargeting({ model, provider: "dataforseo", webSearch: options?.webSearch ?? false }, country);
 		assertPromptLength(prompt);
 		if (SERP_MODELS.has(model)) {
-			return runGoogleAiMode(prompt);
+			return runGoogleAiMode(prompt, options?.signal);
 		}
 		if (model === AI_OVERVIEW_MODEL) {
-			return runGoogleAiOverview(prompt);
+			return runGoogleAiOverview(prompt, options?.signal);
 		}
 		// Prefer the scraped consumer UI. Pinning a model_name is the opt-in to the
 		// LLM Responses API, which is the only route that can honor one.
 		if (!options?.version && model in SCRAPER_CALLS) {
-			return runLlmScraper(model as keyof typeof SCRAPER_CALLS, prompt);
+			return runLlmScraper(model as keyof typeof SCRAPER_CALLS, prompt, options?.signal);
 		}
 		if (LLM_MODELS[model]) {
 			return runLlmResponse(model, prompt, options);

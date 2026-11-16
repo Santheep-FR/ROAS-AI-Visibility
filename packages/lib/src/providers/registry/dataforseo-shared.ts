@@ -1,7 +1,7 @@
 import * as client from "dataforseo-client";
 import { getCredential } from "../../secrets";
 import { configuredWhen } from "../config";
-import { type Attempt, nonEmptyStrings } from "./scrape-shared";
+import { type Attempt, nonEmptyStrings, throwIfAborted } from "./scrape-shared";
 
 /**
  * Shared plumbing for the DataForSEO provider, which spans three products on
@@ -52,25 +52,29 @@ export function fanOutQueries(result: { fan_out_queries?: unknown }): string[] {
 	return nonEmptyStrings(result.fan_out_queries);
 }
 
-function authFetch(url: string | URL | Request, init?: RequestInit): Promise<Response> {
+function authFetch(url: string | URL | Request, init?: RequestInit, signal?: AbortSignal): Promise<Response> {
 	const username = getCredential("DATAFORSEO_LOGIN");
 	const password = getCredential("DATAFORSEO_PASSWORD");
 	if (!username || !password) {
 		throw new Error("DataForSEO requires DATAFORSEO_LOGIN and DATAFORSEO_PASSWORD");
 	}
 	const token = btoa(`${username}:${password}`);
+	throwIfAborted(signal);
 	return fetch(url, {
 		...init,
+		signal: init?.signal ?? signal,
 		headers: { ...init?.headers, Authorization: `Basic ${token}`, "Content-Type": "application/json" },
 	});
 }
 
-export function createDfsSerpApi() {
-	return new client.SerpApi("https://api.dataforseo.com", { fetch: authFetch });
+export function createDfsSerpApi(signal?: AbortSignal) {
+	const fetchWithSignal = (url: string | URL | Request, init?: RequestInit) => authFetch(url, init, signal);
+	return new client.SerpApi("https://api.dataforseo.com", { fetch: fetchWithSignal });
 }
 
-export function createDfsAiApi() {
-	return new client.AiOptimizationApi("https://api.dataforseo.com", { fetch: authFetch });
+export function createDfsAiApi(signal?: AbortSignal) {
+	const fetchWithSignal = (url: string | URL | Request, init?: RequestInit) => authFetch(url, init, signal);
+	return new client.AiOptimizationApi("https://api.dataforseo.com", { fetch: fetchWithSignal });
 }
 
 export function assertPromptLength(prompt: string) {

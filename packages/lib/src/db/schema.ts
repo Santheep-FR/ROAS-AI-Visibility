@@ -45,6 +45,7 @@ export const brands = pgTable(
 		additionalDomains: text("additional_domains").array().notNull().default([]),
 		aliases: text("aliases").array().notNull().default([]),
 		enabled: boolean("enabled").default(true).notNull(),
+		scrapingEnabled: boolean("scraping_enabled").default(true).notNull(),
 		onboarded: boolean("onboarded").default(false).notNull(),
 		delayOverrideHours: integer("delay_override_hours"),
 		enabledModels: text("enabled_models").array(),

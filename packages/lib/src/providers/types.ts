@@ -22,6 +22,8 @@ export interface ProviderOptions {
 	version?: string;
 	/** ISO 3166-1 alpha-2 country for this run. Absent on the historical unscoped run. */
 	country?: string;
+	/** Allows the caller to cancel an in-progress provider request. */
+	signal?: AbortSignal;
 }
 
 export interface StructuredResearchOptions<T> {

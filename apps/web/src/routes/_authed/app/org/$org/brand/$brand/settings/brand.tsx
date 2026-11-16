@@ -19,6 +19,7 @@ import { useBrandParams } from "@/hooks/use-route-params";
 import { pageHead } from "@/lib/route-head";
 import { useWriteErrorMessage } from "@/lib/write-errors";
 import { updateBrandFn } from "@/server/brands";
+import { Switch } from "@workspace/ui/components/switch";
 
 export const Route = createFileRoute("/_authed/app/org/$org/brand/$brand/settings/brand")({
 	staticData: { crumb: "Brand" },
@@ -40,6 +41,8 @@ function BrandSettingsPage() {
 	const [additionalDomains, setAdditionalDomains] = useState<string[]>([]);
 	const [aliases, setAliases] = useState<string[]>([]);
 	const [targetCountries, setTargetCountries] = useState<string[]>([]);
+	const [scrapingEnabled, setScrapingEnabled] = useState(true);
+	const [delayOverrideHours, setDelayOverrideHours] = useState("");
 	const [slug, setSlug] = useState("");
 
 	// Reseed the fields when the brand changes server-side, without discarding
@@ -50,7 +53,13 @@ function BrandSettingsPage() {
 		setAdditionalDomains(brand.additionalDomains || []);
 		setAliases(brand.aliases || []);
 		setTargetCountries(brand.targetCountries ?? []);
+		setScrapingEnabled(brand.scrapingEnabled);
 		setSlug(brandSegment(brand));
+		setDelayOverrideHours(
+			brand.delayOverrideHours != null
+				? String(brand.delayOverrideHours)
+				: ""
+		);
 	}
 
 	const validateDomain = useCallback((val: string): true | string => {
@@ -104,6 +113,11 @@ function BrandSettingsPage() {
 					additionalDomains,
 					aliases,
 					targetCountries,
+					scrapingEnabled,
+					delayOverrideHours:
+						delayOverrideHours.trim() === ""
+							? null
+							: Number(delayOverrideHours),
 				},
 			});
 
@@ -116,11 +130,11 @@ function BrandSettingsPage() {
 			await organizationsChanged(
 				slugMoved
 					? () =>
-							navigate({
-								to: "/app/org/$org/brand/$brand/settings/brand",
-								params: { ...brandParams, brand: nextSlug },
-								replace: true,
-							})
+						navigate({
+							to: "/app/org/$org/brand/$brand/settings/brand",
+							params: { ...brandParams, brand: nextSlug },
+							replace: true,
+						})
 					: undefined,
 			);
 		} catch (err) {
@@ -177,6 +191,44 @@ function BrandSettingsPage() {
 					</div>
 
 					<TargetCountriesField value={targetCountries} onValueChange={setTargetCountries} disabled={isSubmitting} />
+					<div className="flex items-center justify-between rounded-lg border p-4">
+						<div className="space-y-1">
+							<Label htmlFor="scraping-enabled">Enable Scraping</Label>
+							<p className="text-sm text-muted-foreground">
+								Turn off to stop future scraping runs for this brand.
+							</p>
+						</div>
+
+						<Switch
+							id="scraping-enabled"
+							checked={scrapingEnabled}
+							onCheckedChange={setScrapingEnabled}
+							disabled={isSubmitting}
+							aria-label={scrapingEnabled ? "Disable scraping" : "Enable scraping"}
+						/>
+					</div>
+
+					<div className="space-y-2">
+						<Label htmlFor="scraping-frequency">
+							Scraping Frequency (Hours)
+						</Label>
+
+						<Input
+							id="scraping-frequency"
+							type="number"
+							min="0.01"
+							step="any"
+							placeholder="Use plan default"
+							value={delayOverrideHours}
+							onChange={(e) => setDelayOverrideHours(e.target.value)}
+							disabled={isSubmitting}
+						/>
+
+						<p className="text-sm text-muted-foreground">
+							Set a custom scraping interval in hours. Leave blank to use
+							your organization's default frequency. Your plan's limits apply.
+						</p>
+					</div>
 
 					<div className="space-y-2">
 						<Label className="flex items-center gap-1.5">

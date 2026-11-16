@@ -229,7 +229,13 @@ async function scheduleNewJobs(promptIds: string[]): Promise<void> {
 }
 
 async function runMaintenanceCheck(): Promise<void> {
-	const enabledBrands = await db.query.brands.findMany({ where: eq(brands.enabled, true) });
+	// const enabledBrands = await db.query.brands.findMany({ where: eq(brands.enabled, true) });
+	const enabledBrands = await db.query.brands.findMany({
+		where: and(
+			eq(brands.enabled, true),
+			eq(brands.scrapingEnabled, true),
+		),
+	});
 	if (enabledBrands.length === 0) {
 		console.log("[schedule-maintenance] No enabled brands found");
 		return;
