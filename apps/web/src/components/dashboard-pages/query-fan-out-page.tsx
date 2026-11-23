@@ -20,6 +20,8 @@ import { usePromptsSummary } from "@/hooks/use-prompts-summary";
 import { useQueryFanout } from "@/hooks/use-query-fanout";
 import { type PromptFanoutStat, promptKeywords, type TopQueryStat } from "@/lib/fanout-analysis";
 import { getModelDisplayName } from "@/lib/utils";
+import { ExportDialog } from "@/components/export-dialog";
+import { exportQueryFanout } from "@/lib/query-fan-out-export";
 
 /** The active tab lives in `?tab=` so each tab is directly linkable. */
 export const FANOUT_TABS = ["fanout", "top-queries", "words"] as const;
@@ -28,7 +30,7 @@ export type FanoutTab = (typeof FANOUT_TABS)[number];
 
 export function QueryFanoutPage() {
 	const brandId = useBrandId();
-	const { model, lookback, tags } = useListFilters();
+	const { model, lookback, tags, country, market } = useListFilters();
 	const tab = useSearch({
 		strict: false,
 		select: (s) => FANOUT_TABS.find((candidate) => candidate === (s as { tab?: unknown }).tab) ?? "fanout",
@@ -133,7 +135,20 @@ export function QueryFanoutPage() {
 			infoContent={infoContent}
 		>
 			<FilterSection>
-				<FilterBar availableTags={availableTags} trackedTargets={trackedTargets} showSearch={false} showModelSelector />
+				<FilterBar
+					availableTags={availableTags}
+					trackedTargets={trackedTargets}
+					showSearch={false}
+					showModelSelector
+					trailing={
+						<ExportDialog
+							title="Export Query Fan-Out"
+							description="Export query fan-out metrics, prompt variations, top queries, and query-word analysis for the selected filters."
+							disabled={!brandId || isLoading}
+							onExport={({ format, includeRawData }) => exportQueryFanout({ format, includeRawData, brandName: brand?.name ?? "Brand", brandId, lookback, model: modelParam, tags, country: country ?? undefined, market: market ?? undefined })}
+						/>
+					}
+				/>
 			</FilterSection>
 			{content}
 		</PageHeader>

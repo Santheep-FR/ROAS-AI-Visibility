@@ -1,8 +1,22 @@
-import { IconActivity, IconArrowRight, IconClock, IconInfoCircle, IconList, IconRefresh } from "@tabler/icons-react";
+import {
+	IconActivity,
+	IconArrowRight,
+	IconClock,
+	IconInfoCircle,
+	IconList,
+	IconRefresh,
+} from "@tabler/icons-react";
 import { Link, useRouteContext } from "@tanstack/react-router";
 import { labelForModelFilter } from "@workspace/config/model-filter";
 import type { ClientConfig } from "@workspace/config/types";
-import { buttonVariants } from "@workspace/ui/components/button";
+import { Button, buttonVariants } from "@workspace/ui/components/button";
+import { ExportDialog } from "@/components/export-dialog";
+import { buildOverviewPdfReport } from "@/lib/overview-pdf-report";
+import { openPrintReport } from "@/lib/print-report";
+import {
+	exportOverviewExcel,
+	exportOverviewCsv,
+} from "@/lib/overview-export";
 import { Card, CardContent } from "@workspace/ui/components/card";
 import { Skeleton } from "@workspace/ui/components/skeleton";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@workspace/ui/components/tooltip";
@@ -297,7 +311,13 @@ export function OverviewPage() {
 	const brandId = useBrandId();
 	const isClientPortal = useIsClientPortal();
 	const { data: brand, isLoading: isLoadingBrand } = useBrand();
-	const { model, lookback, tags } = useListFilters();
+	const {
+		model,
+		lookback,
+		tags,
+		country,
+		market,
+	} = useListFilters();
 	const modelParam = model === ALL_MODELS_VALUE ? undefined : model;
 	const { data: promptsSummary } = usePromptsSummary(brandId, { lookback, model: modelParam });
 	const {
@@ -354,6 +374,60 @@ export function OverviewPage() {
 							trackedTargets={trackedTargets}
 							showSearch={false}
 							showModelSelector
+							trailing={
+								<ExportDialog
+									title="Export Overview Report"
+									description="Export your brand's AI visibility overview."
+									disabled={!summary || loading}
+									onExport={async ({ format, includeRawData }) => {
+										if (!summary) return;
+
+										const exportOptions = {
+											brandName: brand?.name ?? "Brand",
+											summary,
+											lookback: String(lookback),
+											model: modelParam ?? undefined,
+											includeRawData,
+										};
+
+										try {
+											if (format === "xlsx") {
+												await exportOverviewExcel(exportOptions);
+												return;
+											}
+
+											if (format === "csv") {
+												exportOverviewCsv(exportOptions);
+												return;
+											}
+
+											const report = buildOverviewPdfReport({
+												brandName: brand?.name ?? "Brand",
+												brandDomain: undefined,
+												summary,
+												lookback,
+												model: modelParam,
+												country: country ?? undefined,
+												market: market ?? undefined,
+												includeRawData,
+											});
+
+											openPrintReport(
+												includeRawData
+													? "ROAS Executive Report with Raw Data"
+													: "ROAS Executive Report",
+												report,
+											);
+										} catch (error) {
+											window.alert(
+												error instanceof Error
+													? error.message
+													: "Unable to generate the export.",
+											);
+										}
+									}}
+								/>
+							}
 						/>
 					</FilterSection>
 				</PageHeader>

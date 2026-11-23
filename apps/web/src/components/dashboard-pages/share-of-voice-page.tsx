@@ -24,6 +24,13 @@ import { useCompanyColors } from "@/lib/company-colors";
 import { chartedCompanies, type Landscape } from "@/lib/landscape";
 import { METRIC_META } from "@/lib/overview-metrics";
 import type { ShareOfVoiceEntry } from "@/server/analysis";
+import { ExportDialog } from "@/components/export-dialog";
+import {
+	exportShareOfVoiceCsv,
+	exportShareOfVoiceExcel,
+	exportShareOfVoicePdf,
+	type ShareOfVoiceExportOptions,
+} from "@/lib/share-of-voice-export";
 
 
 const formatPct = (share: number) => `${Math.round(share * 100)}%`;
@@ -105,6 +112,19 @@ export function ShareOfVoicePage() {
 		tags,
 	});
 	const colors = useCompanyColors(landscape, data?.entries);
+
+	const canExport = !!data && !!landscape;
+	const exportOptions = (includeRawData: boolean): ShareOfVoiceExportOptions | null =>
+		data && landscape
+			? {
+					brandName: brand?.name ?? data.brandName,
+					data,
+					landscape,
+					lookback,
+					model: modelParam,
+					includeRawData,
+				}
+			: null;
 
 	const infoContent = (
 		<>
@@ -229,7 +249,26 @@ export function ShareOfVoicePage() {
 			infoContent={infoContent}
 		>
 			<FilterSection>
-				<FilterBar availableTags={availableTags} trackedTargets={trackedTargets} showSearch={false} showModelSelector />
+				<FilterBar
+					availableTags={availableTags}
+					trackedTargets={trackedTargets}
+					showSearch={false}
+					showModelSelector
+					trailing={
+						<ExportDialog
+							title="Export Share of Voice"
+							description="Download the Share of Voice report in PDF, Excel, or CSV format."
+							disabled={!canExport}
+							onExport={async ({ format, includeRawData }) => {
+								const options = exportOptions(includeRawData);
+								if (!options) return;
+								if (format === "pdf") exportShareOfVoicePdf(options);
+								else if (format === "xlsx") await exportShareOfVoiceExcel(options);
+								else exportShareOfVoiceCsv(options);
+							}}
+						/>
+					}
+				/>
 			</FilterSection>
 			<div className="space-y-6">{content}</div>
 		</PageHeader>

@@ -47,6 +47,7 @@
 		"@workspace/ui": "workspace:*",
 		"auth0": "catalog:",
 		"drizzle-orm": "catalog:",
+		"exceljs": "^4.4.0",
 		"html2canvas-pro": "^2.5.2",
 		"lucide-react": "catalog:",
 		"pg": "catalog:",

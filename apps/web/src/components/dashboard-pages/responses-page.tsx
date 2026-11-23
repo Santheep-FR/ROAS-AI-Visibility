@@ -8,6 +8,7 @@ import { FilterSection, PageHeader } from "@/components/page-header";
 import { PromptsFilterDropdown } from "@/components/prompts-filter-dropdown";
 import { ResponseCard, ResponseCardSkeletons } from "@/components/response-card";
 import { SentimentFilterCard } from "@/components/sentiment-filter";
+import { ExportDialog } from "@/components/export-dialog";
 import { useBrandId } from "@/hooks/use-brand-id";
 import { useBrand } from "@/hooks/use-brands";
 import { useCrispChat } from "@/hooks/use-crisp-chat";
@@ -16,6 +17,7 @@ import { usePromptsSummary } from "@/hooks/use-prompts-summary";
 import { useResponseSearch, useResponseSentimentCounts } from "@/hooks/use-responses";
 import { type SentimentSearch, useSentimentSearch } from "@/hooks/use-sentiment-search";
 import { useSiteIcons } from "@/hooks/use-site-icons";
+import { exportResponses } from "@/lib/responses-export";
 
 export interface ResponsesSearch extends SentimentSearch {
 	prompts?: string;
@@ -133,6 +135,30 @@ export function ResponsesPage() {
 					resultCount={data?.matchedRuns}
 					resultTotal={data?.totalRuns}
 					searching={isPlaceholderData}
+					trailing={
+						<ExportDialog
+							title="Export Responses"
+							description="Export the matching AI responses and related metadata."
+							disabled={!brandId || isLoading}
+							onExport={({ format, includeRawData }) =>
+								exportResponses({
+									format,
+									includeRawData,
+									brandName: brand?.name ?? "Brand",
+									brandId,
+									lookback,
+									model: modelParam,
+									tags,
+									promptIds,
+									query,
+									sentiment,
+									sort,
+									country: country ?? undefined,
+									market: market ?? undefined,
+								})
+							}
+						/>
+					}
 				/>
 			</FilterSection>
 			<div className="space-y-4">
@@ -154,7 +180,6 @@ export function ResponsesPage() {
 function emptyMessage(
 	data: { totalRuns: number; matches: unknown[]; query: string | null } | undefined,
 	error: unknown,
-	/** Answers the search finds before the sentiment filter; with some, it's the filter that left none. */
 	searchMatches: number | undefined,
 ): string | null {
 	if (error && !data) return "Couldn't load responses right now. Reload the page to try again.";

@@ -4,7 +4,18 @@ import { extractDomain } from "@workspace/lib/citations/domain-categories";
 import { rollUpCitationDomains, rollUpCitationUrls, tallyCitations } from "@workspace/lib/citations/rollup";
 import { db } from "@workspace/lib/db/db";
 import { loadRawOutputs, selectRuns } from "@workspace/lib/db/runs";
-import { brands, competitors, promptRuns, prompts, runMentions, SYSTEM_TAGS } from "@workspace/lib/db/schema";
+import {
+	brands,
+	competitors,
+	promptRuns,
+	prompts,
+	runExtractions,
+	runMentions,
+	SYSTEM_TAGS,
+} from "@workspace/lib/db/schema";
+import { scopeFilter } from "@/lib/analytics-sql";
+import { resolveBrandWindow } from "@/server/brand-window";
+import { resolveFilteredPrompts } from "@/server/prompt-resolution";
 import {
 	assertAllowed,
 	assertPromptSaveAllowed,
@@ -231,6 +242,98 @@ export const getPromptsSummaryFn = createServerFn({ method: "GET" })
 			],
 		};
 	});
+
+
+
+/**
+ * Fetch actual prompt-run records for the Visibility export.
+ * Uses the same date, model, location, tag and search filters as the chart.
+ */
+export const getVisibilityRawRunsFn = createServerFn({ method: "GET" })
+	.validator(
+		z.object({
+			brandId: z.string(),
+			lookback: lookbackSchema.default("1m"),
+			model: z.string().optional(),
+			country: z.string().optional(),
+			market: z.string().optional(),
+			tags: z.string().optional(),
+			search: z.string().optional(),
+			timezone: z.string().default("UTC"),
+		}),
+	)
+	.handler(async ({ data }) => {
+		await requireBrandReader(data.brandId);
+
+		// Resolve the same location and reporting window as Visibility.
+		const country = await resolveRequestedLocation(data.brandId, data);
+
+		const { timezone, fromDateStr, toDateStr } = await resolveBrandWindow(
+			data.brandId,
+			data.lookback,
+			data.timezone,
+			{ country },
+		);
+
+		// Resolve prompts server-side using the active search and tag filters.
+		const resolvedPrompts = await resolveFilteredPrompts(data.brandId, {
+			tags: data.tags,
+			search: data.search,
+		});
+
+		const promptIds = resolvedPrompts.map((prompt) => prompt.id);
+
+		if (promptIds.length === 0) {
+			return { runs: [], totalRuns: 0 };
+		}
+
+		const scope = {
+			brandId: data.brandId,
+			from: fromDateStr,
+			to: toDateStr,
+			timezone,
+			promptIds,
+			model: data.model,
+			country,
+		};
+
+		// Query prompt_runs directly. LEFT JOINs preserve runs even if their
+		// extraction or mention processing has not completed.
+		const rows = await db
+			.select({
+				runId: promptRuns.id,
+				promptId: promptRuns.promptId,
+				prompt: prompts.value,
+				model: promptRuns.model,
+				provider: promptRuns.provider,
+				version: promptRuns.version,
+				webSearchEnabled: promptRuns.webSearchEnabled,
+				country: promptRuns.country,
+				createdAt: promptRuns.createdAt,
+				webQueries: promptRuns.webQueries,
+				rawOutput: promptRuns.rawOutput,
+				extractedText: runExtractions.textContent,
+				brandMentioned: runMentions.brandMentioned,
+				competitorsMentioned: runMentions.competitorsMentioned,
+			})
+			.from(promptRuns)
+			.innerJoin(prompts, eq(prompts.id, promptRuns.promptId))
+			.leftJoin(runExtractions, eq(runExtractions.runId, promptRuns.id))
+			.leftJoin(runMentions, eq(runMentions.runId, promptRuns.id))
+			.where(scopeFilter(scope, { time: "created_at" }))
+			.orderBy(desc(promptRuns.createdAt));
+
+		const serializableRuns = rows.map((row) => ({
+			...row,
+			rawOutput: JSON.stringify(row.rawOutput ?? null),
+		}));
+
+		return {
+			runs: serializableRuns,
+			totalRuns: serializableRuns.length,
+		};
+	});
+
 
 /**
  * Mirrors the brand-wide citations view (server/citations.ts) at the single-

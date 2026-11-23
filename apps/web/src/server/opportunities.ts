@@ -75,16 +75,28 @@ const OpportunitySchema = z.object({
 		.describe(
 			"Which workstream this belongs to: creation (net-new content to publish or earn — comparisons, guides, 'best of' angles for topics the brand is absent on), existing-content (a page already getting cited that's slipping, or could win the mention with a refresh), outreach (earn a placement on a third-party site assistants cite — review platforms, editorial roundups), social (show up in the community conversations assistants pull from — Reddit, YouTube, forums).",
 		),
+
+	priority: z
+		.number()
+		.int()
+		.min(1)
+		.max(12)
+		.describe(
+			"Unique global priority ranking from 1 to 12. Priority 1 is the highest-impact opportunity. Rank using competitive gap, citation evidence, opportunity difficulty, and likely business impact. Never assign the same priority twice.",
+		),
+
 	title: z
 		.string()
 		.describe(
 			'Short, specific, action-oriented — name the concrete surface or angle, not a metric. e.g. "Get into PCMag\'s best-CRM roundup" or "Answer the recurring r/CRM \'which CRM\' threads".',
 		),
+
 	why: z
 		.string()
 		.describe(
 			"One or two tight sentences, in plain language a marketer who has never used this tool will understand, on WHY this is worth doing — the motivation and the payoff. You may include one concrete stat from the data if it strengthens the case (and say what it measures). Do NOT propose on-page specifics you can't verify — you cannot see page contents, so never say things like 'add an FAQ / schema / H2s'. Don't restate long page titles (the UI lists the cited pages).",
 		),
+
 	relatedPrompts: z
 		.array(z.string())
 		.describe("The tracked prompts (verbatim, exactly as written in the data) this helps. May be empty."),
@@ -102,6 +114,21 @@ const opportunitiesSchema = z.object({
 	risks: z
 		.array(z.string())
 		.describe("2-4 very concise caveats (one short sentence each): hard-to-win areas, or tactics to avoid."),
+}).superRefine((report, ctx) => {
+	const priorities = report.opportunities.map((o) => o.priority);
+	const seen = new Set<number>();
+
+	priorities.forEach((priority, index) => {
+		if (seen.has(priority)) {
+			ctx.addIssue({
+				code: z.ZodIssueCode.custom,
+				path: ["opportunities", index, "priority"],
+				message: `Priority ${priority} is duplicated.`,
+			});
+		}
+
+		seen.add(priority);
+	});
 });
 
 /** Raw LLM output. The server enriches it before returning (see OpportunitiesReport). */
@@ -157,6 +184,13 @@ Sort every opportunity into one of four categories:
 - outreach — earn a placement on a third-party site assistants cite: independent review platforms and editorial "best of" roundups.
 - social — show up in the community conversations assistants pull from: Reddit, YouTube, forums, Q&A.
 
+PRIORITIZATION:
+- Every opportunity must have a unique priority number from 1 to 12.
+- Priority 1 is the highest-impact opportunity.
+- Rank opportunities globally across categories.
+- Consider the competitive gap, existing citation evidence, citation difficulty, and likely business impact.
+- Prioritize actionable opportunities supported by actual tracked data.
+
 Assistants lean far more on independent third-party surfaces (reviews, roundups, comparisons, community) than on a brand's own site, so most opportunities should earn third-party presence; net-new owned content is worth it when a topic is clearly under-served.
 
 Per-assistant sourcing (background only, to help you pick the right surfaces — do not output a per-assistant section):
@@ -175,7 +209,9 @@ Hard rules — keep every recommendation realistic for a content/marketing team:
 
 const TASK = `Using ONLY the data above, return the structured output:
 - summary: 3-5 bullets, one short sentence each — the competitive gaps, where AI sources its answers, and the through-line of the plan. Don't restate overall/per-platform visibility or define metrics.
-- opportunities: 8-12 prioritized opportunities (highest impact first), each sorted into a category, with a plain-language "why" (the motivation, for a non-expert) and the tracked prompts it helps (verbatim). Spread them across the categories the data supports — don't force all four.
+- opportunities: 8-12 prioritized opportunities (highest impact first), each sorted into a category, with a plain-language "why" (the motivation, for a non-expert) and the tracked prompts it helps (verbatim).
+- priority: Assign each opportunity a unique integer from 1 to 12. Priority 1 means the highest-impact action. Rank globally across all categories, not separately within each category. Consider competitive gaps, citation evidence, difficulty and likely business impact.
+- categories: Spread opportunities across the categories the data supports — don't force all four.
 - risks: 2-4 short caveats (hard-to-win areas or tactics to avoid).`;
 
 const TOP_PROMPTS = 30;

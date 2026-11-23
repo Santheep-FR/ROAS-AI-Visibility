@@ -1,9 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { type OpportunitiesReport, withoutRepeats } from "@/server/opportunities";
 
-function opportunity(title: string, overrides: Partial<OpportunitiesReport["opportunities"][number]> = {}) {
+function opportunity(
+	title: string,
+	overrides: Partial<OpportunitiesReport["opportunities"][number]> = {},
+) {
 	return {
 		category: "creation" as const,
+		priority: 1,
 		title,
 		why: "because",
 		relatedPrompts: [],
@@ -12,7 +16,6 @@ function opportunity(title: string, overrides: Partial<OpportunitiesReport["oppo
 		...overrides,
 	};
 }
-
 function report(overrides: Partial<OpportunitiesReport> = {}): OpportunitiesReport {
 	return { summary: [], risks: [], opportunities: [], ...overrides };
 }

@@ -1,0 +1,4141 @@
+Files collected: 30
+
+
+==================================================
+FILE: \apps\web\src\components\chart-export-preview.tsx
+==================================================
+import { DEFAULT_APP_ICON, DEFAULT_APP_NAME } from "@workspace/config/constants";
+import type { Competitor } from "@workspace/lib/db/schema";
+import { Badge } from "@workspace/ui/components/badge";
+import type { ChartDataPoint, ChartSubject } from "@/lib/chart-utils";
+import { visibilityBadgeProps } from "@/lib/chart-utils";
+import type { LookbackPeriod } from "@/lib/lookback";
+import { BaseChart } from "./base-chart";
+
+interface ChartExportBranding {
+	name?: string;
+	icon?: string;
+	parentUrl?: string;
+	isWhitelabel: boolean;
+	chartColors: string[];
+}
+
+export interface ChartExportPreviewProps {
+	promptName: string;
+	visibility: number | null;
+	data: ChartDataPoint[];
+	lookback: LookbackPeriod;
+	brand: ChartSubject;
+	competitors: Competitor[];
+	branding: ChartExportBranding;
+}
+
+const EXPORT_W = 1200;
+const EXPORT_H = 628;
+
+const HEADER_H = 56;
+const HEADER_TOP = 16;
+const GAP_HEADER_CARD = 16;
+const CARD_PADDING_Y = 24;
+const FOOTER_REGION = 80;
+const CHART_H = EXPORT_H - HEADER_TOP - HEADER_H - GAP_HEADER_CARD - CARD_PADDING_Y - FOOTER_REGION;
+
+export function ChartExportPreview({
+	promptName,
+	visibility,
+	data,
+	lookback,
+	brand,
+	competitors,
+	branding,
+}: ChartExportPreviewProps) {
+	const name = branding.name || DEFAULT_APP_NAME;
+	const isWhitelabel = branding.isWhitelabel && branding.name !== DEFAULT_APP_NAME;
+	const domain = isWhitelabel ? branding.parentUrl?.replace(/^https?:\/\//, "").replace(/\/$/, "") || "" : "elmohq.com";
+	const hasCustomIcon = branding.icon && branding.icon !== DEFAULT_APP_ICON;
+
+	return (
+		<div
+			style={{ width: EXPORT_W, height: EXPORT_H, paddingTop: HEADER_TOP, fontSize: 16 }}
+			className="bg-white overflow-hidden flex flex-col"
+		>
+			{/* Title bar */}
+			<div
+				style={{ height: HEADER_H, marginBottom: GAP_HEADER_CARD }}
+				className="flex items-center justify-between px-10 gap-6 shrink-0"
+			>
+				<h2 className="font-semibold text-gray-900 truncate flex-1 min-w-0" style={{ fontSize: 22 }} title={promptName}>
+					{promptName}
+				</h2>
+				{visibility !== null && (
+					<Badge
+						variant={visibilityBadgeProps(visibility).variant}
+						className={`${visibilityBadgeProps(visibility).className} shrink-0`}
+						style={{ fontSize: 16, padding: "4px 14px" }}
+					>
+						{visibility}% Visibility
+					</Badge>
+				)}
+			</div>
+
+			{/* Chart card */}
+			<div className="px-8 shrink-0">
+				<div
+					className="rounded-xl border border-gray-200 overflow-hidden pl-0"
+					style={{ paddingRight: 12, paddingTop: 12, paddingBottom: 8 }}
+				>
+					<BaseChart
+						data={data}
+						lookback={lookback}
+						brand={brand}
+						competitors={competitors}
+						isAnimationActive={false}
+						chartType="line"
+						chartColors={branding.chartColors}
+						chartHeight={`${CHART_H}px`}
+					/>
+				</div>
+			</div>
+
+			{/* Branding footer — fills remaining space, content vertically centered */}
+			<div className="flex-1 flex items-center justify-between px-10 min-h-0">
+				<div className="flex items-center gap-3">
+					{isWhitelabel && hasCustomIcon && (
+						<img
+							src={branding.icon}
+							alt={`${name} logo`}
+							style={{ width: 28, height: 28 }}
+							className="object-contain"
+							crossOrigin="anonymous"
+						/>
+					)}
+					{isWhitelabel ? (
+						<span style={{ fontSize: 18 }} className="text-gray-500 font-semibold">
+							{name}
+						</span>
+					) : (
+						<span className="font-titan-one font-normal lowercase text-blue-600" style={{ fontSize: 24 }}>
+							elmo
+						</span>
+					)}
+				</div>
+				<span style={{ fontSize: 18 }} className="text-gray-400 font-medium">
+					{domain}
+				</span>
+			</div>
+		</div>
+	);
+}
+
+
+
+==================================================
+FILE: \apps\web\src\components\dashboard-link.tsx
+==================================================
+import { Link, useParams } from "@tanstack/react-router";
+import type { ReactNode } from "react";
+import { BRAND_ROUTE_ID } from "@/lib/route-subject";
+import { keepPortalFilters } from "@/lib/share/portal-search";
+
+export type DashboardPage = "visibility" | "share-of-voice" | "sentiment" | "responses";
+
+const ADMIN_PAGES = {
+	visibility: "/app/org/$org/brand/$brand/visibility",
+	"share-of-voice": "/app/org/$org/brand/$brand/share-of-voice",
+	sentiment: "/app/org/$org/brand/$brand/sentiment",
+	responses: "/app/org/$org/brand/$brand/responses",
+} as const;
+
+const PORTAL_PAGES = {
+	visibility: "/client/visibility",
+	"share-of-voice": "/client/share-of-voice",
+	sentiment: "/client/sentiment",
+	responses: "/client/responses",
+} as const;
+
+/** A link to another dashboard page that lands in the same place for an administrator and for a client. */
+export function DashboardPageLink({
+	page,
+	search,
+	className,
+	"aria-label": ariaLabel,
+	children,
+}: {
+	page: DashboardPage;
+	search?: (previous: Record<string, unknown>) => Record<string, unknown>;
+	className?: string;
+	"aria-label"?: string;
+	children: ReactNode;
+}) {
+	const adminParams = useParams({ from: BRAND_ROUTE_ID, shouldThrow: false });
+
+	if (!adminParams) {
+		return (
+			<Link
+				to={PORTAL_PAGES[page]}
+				search={((previous: Record<string, unknown>) =>
+					keepPortalFilters(
+						previous,
+						typeof previous.brand === "string" ? previous.brand : "",
+						search?.(previous),
+					)) as never}
+				className={className}
+				aria-label={ariaLabel}
+			>
+				{children}
+			</Link>
+		);
+	}
+
+	return (
+		<Link
+			to={ADMIN_PAGES[page]}
+			params={adminParams}
+			search={search as never}
+			className={className}
+			aria-label={ariaLabel}
+		>
+			{children}
+		</Link>
+	);
+}
+
+
+
+==================================================
+FILE: \apps\web\src\components\export-dialog.tsx
+==================================================
+
+import { useState } from "react";
+import {
+	Dialog,
+	DialogContent,
+	DialogDescription,
+	DialogHeader,
+	DialogTitle,
+	DialogTrigger,
+} from "@workspace/ui/components/dialog";
+import { Button } from "@workspace/ui/components/button";
+import { IconDownload } from "@tabler/icons-react";
+
+export type ExportFormat = "pdf" | "xlsx" | "csv";
+
+export type ExportDialogProps = {
+	title: string;
+	description?: string;
+	disabled?: boolean;
+	onExport: (options: {
+		format: ExportFormat;
+		includeRawData: boolean;
+	}) => void | Promise<void>;
+};
+
+export function ExportDialog({
+	title,
+	description = "Choose your download format and report version.",
+	disabled = false,
+	onExport,
+}: ExportDialogProps) {
+	const [format, setFormat] = useState<ExportFormat>("pdf");
+	const [includeRawData, setIncludeRawData] = useState(false);
+
+	return (
+		<Dialog>
+			<DialogTrigger
+				render={
+					<Button variant="outline" size="sm" disabled={disabled}>
+						<IconDownload className="mr-2 size-4" />
+						Export
+					</Button>
+				}
+			/>
+			<DialogContent className="sm:max-w-md">
+				<DialogHeader>
+					<DialogTitle>{title}</DialogTitle>
+					<DialogDescription>{description}</DialogDescription>
+				</DialogHeader>
+
+				<div className="space-y-5">
+					<div className="space-y-2">
+						<p className="text-sm font-medium">Download format</p>
+						<div className="grid grid-cols-3 gap-2">
+							{(["pdf", "xlsx", "csv"] as const).map((item) => (
+								<Button
+									key={item}
+									type="button"
+									variant={format === item ? "default" : "outline"}
+									onClick={() => setFormat(item)}
+								>
+									{item === "xlsx" ? "Excel" : item.toUpperCase()}
+								</Button>
+							))}
+						</div>
+					</div>
+
+					<div className="space-y-3">
+						<p className="text-sm font-medium">Report version</p>
+
+						<label className="flex cursor-pointer items-start gap-3 rounded-md border p-3">
+							<input
+								type="radio"
+								name="report-version"
+								checked={!includeRawData}
+								onChange={() => setIncludeRawData(false)}
+								className="mt-1"
+							/>
+							<span>
+								<span className="block text-sm font-medium">
+									Without Raw Data
+								</span>
+								<span className="text-xs text-muted-foreground">
+									Complete report with metrics, analysis, charts and insights.
+								</span>
+							</span>
+						</label>
+
+						<label className="flex cursor-pointer items-start gap-3 rounded-md border p-3">
+							<input
+								type="radio"
+								name="report-version"
+								checked={includeRawData}
+								onChange={() => setIncludeRawData(true)}
+								className="mt-1"
+							/>
+							<span>
+								<span className="block text-sm font-medium">
+									With Raw Data
+								</span>
+								<span className="text-xs text-muted-foreground">
+									Complete report with an additional raw-data appendix.
+								</span>
+							</span>
+						</label>
+					</div>
+
+					<Button
+						className="w-full"
+						onClick={() => onExport({ format, includeRawData })}
+					>
+						<IconDownload className="mr-2 size-4" />
+						Generate Download
+					</Button>
+				</div>
+			</DialogContent>
+		</Dialog>
+	);
+}
+
+
+
+==================================================
+FILE: \apps\web\src\components\opportunities-report.tsx
+==================================================
+
+/**
+ * ROAS AI Visibility — Opportunities Dashboard
+ *
+ * Redesigned using the Codebasics Opportunities layout as inspiration.
+ * Preserves existing prompts, citations and competitor evidence.
+ */
+import { useState } from "react";
+import { BrandPromptLink } from "@/components/brand-prompt-link";
+import type {
+	CitedPage,
+	OpportunitiesReport as OpportunitiesReportData,
+	ReportPrompt,
+} from "@/server/opportunities";
+
+const CATEGORY_META = [
+	{
+		key: "social",
+		label: "Join community conversations",
+		desc: "Participate in Reddit, YouTube and forum discussions that AI tools use as sources.",
+		banner: "border-purple-200 bg-purple-50 text-purple-900 dark:border-purple-900 dark:bg-purple-950/30 dark:text-purple-200",
+	},
+	{
+		key: "outreach",
+		label: "Get listed on other websites",
+		desc: "Earn mentions on independent review websites, directories and editorial roundups.",
+		banner: "border-sky-200 bg-sky-50 text-sky-900 dark:border-sky-900 dark:bg-sky-950/30 dark:text-sky-200",
+	},
+	{
+		key: "creation",
+		label: "Create new content",
+		desc: "Publish useful guides, comparisons and resources to fill gaps in AI answers.",
+		banner: "border-emerald-200 bg-emerald-50 text-emerald-900 dark:border-emerald-900 dark:bg-emerald-950/30 dark:text-emerald-200",
+	},
+	{
+		key: "existing-content",
+		label: "Improve existing content",
+		desc: "Strengthen existing content opportunities where your brand already has citation visibility.",
+		banner: "border-amber-200 bg-amber-50 text-amber-900 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-200",
+	},
+] as const;
+
+type Opportunity = OpportunitiesReportData["opportunities"][number];
+type Tab = "prompts" | "your" | "comp";
+
+const ROW =
+	"block truncate rounded px-2 py-1.5 text-xs hover:bg-muted hover:text-foreground";
+
+function BulletList({ items }: { items: string[] }) {
+	return (
+		<ul className="space-y-2">
+			{items.map((item, index) => (
+				<li key={`${index}-${item}`} className="flex gap-2 text-sm">
+					<span
+						className="mt-1.5 size-1.5 shrink-0 rounded-full bg-primary"
+						aria-hidden
+					/>
+					<span>{item}</span>
+				</li>
+			))}
+		</ul>
+	);
+}
+
+function PromptLink({ prompt }: { prompt: ReportPrompt }) {
+	if (!prompt.promptId) {
+		return (
+			<span className={`${ROW} text-muted-foreground`}>
+				{prompt.text}
+			</span>
+		);
+	}
+
+	return (
+		<BrandPromptLink promptId={prompt.promptId} className={ROW}>
+			{prompt.text}
+		</BrandPromptLink>
+	);
+}
+
+function CiteLink({ page }: { page: CitedPage }) {
+	return (
+		<a
+			href={page.url}
+			target="_blank"
+			rel="noopener noreferrer"
+			className={ROW}
+		>
+			{page.title || page.domain}
+			<span className="text-muted-foreground"> · {page.domain}</span>
+		</a>
+	);
+}
+
+function EvidencePanel({ children }: { children: React.ReactNode }) {
+	return (
+		<div className="mt-2 rounded-lg border border-border bg-muted/30 p-2">
+			{children}
+		</div>
+	);
+}
+
+function OpportunityCard({
+	o,
+	fallbackPriority,
+}: {
+	o: Opportunity;
+	fallbackPriority: number;
+}) {
+	const [open, setOpen] = useState<Tab | null>(null);
+
+	// Older cached reports may not contain priority.
+	const priority =
+		Number.isInteger(o.priority) && o.priority >= 1 && o.priority <= 12
+			? o.priority
+			: fallbackPriority;
+
+	const tabs: { key: Tab; label: string; count: number }[] = [
+		{
+			key: "prompts",
+			label: "Questions",
+			count: o.relatedPrompts.length,
+		},
+		{
+			key: "your",
+			label: "Your cited pages",
+			count: o.yourCitations.length,
+		},
+		{
+			key: "comp",
+			label: "Competitor cited pages",
+			count: o.competitorCitations.length,
+		},
+	];
+
+	return (
+		<article className="rounded-xl border border-border bg-card p-4 shadow-sm transition-shadow hover:shadow-md">
+			<div className="flex flex-wrap items-start gap-2">
+				<span className="inline-flex shrink-0 items-center rounded-md bg-slate-900 px-2 py-1 text-[11px] font-semibold text-white dark:bg-slate-200 dark:text-slate-900">
+					Priority {priority}
+				</span>
+
+				<h3 className="min-w-0 flex-1 text-sm font-semibold leading-6">
+					{o.title}
+				</h3>
+			</div>
+
+			<p className="mt-2 text-sm leading-relaxed text-muted-foreground">
+				{o.why}
+			</p>
+
+			<div className="mt-3 flex flex-wrap gap-2 border-t border-border/60 pt-3">
+				{tabs.map((tab) => (
+					<button
+						key={tab.key}
+						type="button"
+						aria-expanded={open === tab.key}
+						onClick={() =>
+							setOpen(open === tab.key ? null : tab.key)
+						}
+						className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs transition-colors ${
+							open === tab.key
+								? "border-primary/30 bg-primary/10 text-foreground"
+								: "border-border hover:bg-muted"
+						}`}
+					>
+						{tab.label}
+						<span className="font-medium tabular-nums text-muted-foreground">
+							({tab.count})
+						</span>
+						<span
+							className={`text-muted-foreground transition-transform ${
+								open === tab.key ? "rotate-180" : ""
+							}`}
+							aria-hidden
+						>
+							▾
+						</span>
+					</button>
+				))}
+			</div>
+
+			{open !== null && (
+				<EvidencePanel>
+					{open === "prompts" &&
+						(o.relatedPrompts.length === 0 ? (
+							<p className="px-2 py-1 text-xs text-muted-foreground">
+								No specific questions linked to this opportunity.
+							</p>
+						) : (
+							<div>
+								<p className="px-2 pb-1 text-xs font-medium text-muted-foreground">
+									Questions this opportunity addresses
+								</p>
+								{o.relatedPrompts.map((prompt) => (
+									<PromptLink key={prompt.text} prompt={prompt} />
+								))}
+							</div>
+						))}
+
+					{open === "your" &&
+						(o.yourCitations.length === 0 ? (
+							<p className="px-2 py-1 text-xs text-muted-foreground">
+								Your website has no cited pages for these questions yet.
+							</p>
+						) : (
+							<div>
+								<p className="px-2 pb-1 text-xs font-medium text-muted-foreground">
+									Your pages cited by AI tools
+								</p>
+								{o.yourCitations.map((page) => (
+									<CiteLink key={page.url} page={page} />
+								))}
+							</div>
+						))}
+
+					{open === "comp" &&
+						(o.competitorCitations.length === 0 ? (
+							<p className="px-2 py-1 text-xs text-muted-foreground">
+								No competitor pages cited for these questions.
+							</p>
+						) : (
+							<div>
+								<p className="px-2 pb-1 text-xs font-medium text-muted-foreground">
+									Competitor pages cited by AI tools
+								</p>
+								{o.competitorCitations.map((page) => (
+									<CiteLink key={page.url} page={page} />
+								))}
+							</div>
+						))}
+				</EvidencePanel>
+			)}
+
+			<div className="mt-3 rounded-md border border-border/70 bg-muted/20 px-3 py-2">
+				<p className="text-[11px] font-medium text-muted-foreground">
+					Proof: Open a question to see the AI responses and citations
+					behind this opportunity.
+				</p>
+
+				{o.relatedPrompts.length > 0 && (
+					<div className="mt-1">
+						<PromptLink prompt={o.relatedPrompts[0]} />
+					</div>
+				)}
+			</div>
+		</article>
+	);
+}
+
+export function OpportunitiesReport({
+	report,
+}: {
+	report: OpportunitiesReportData;
+}) {
+	// Preserve the backend's global priority order.
+	const priorityByTitle = new Map(
+		report.opportunities.map((opportunity, index) => [
+			opportunity.title,
+			Number.isInteger(opportunity.priority) &&
+			opportunity.priority >= 1 &&
+			opportunity.priority <= 12
+				? opportunity.priority
+				: index + 1,
+		]),
+	);
+
+	return (
+		<div className="space-y-6">
+			{/* Summary */}
+			{report.summary.length > 0 && (
+				<section className="rounded-xl border border-blue-200 bg-blue-50/70 p-4 dark:border-blue-900 dark:bg-blue-950/20 sm:p-5">
+					<h2 className="flex items-center gap-2 text-sm font-semibold text-blue-950 dark:text-blue-200">
+						<span aria-hidden>✦</span>
+						Summary: what the AI answers show
+					</h2>
+
+					<div className="mt-3 text-blue-950/90 dark:text-blue-100/90">
+						<BulletList items={report.summary} />
+					</div>
+				</section>
+			)}
+
+			{/* Opportunity categories */}
+			{CATEGORY_META.map((category) => {
+				const opportunities = report.opportunities
+					.filter((opportunity) => opportunity.category === category.key)
+					.sort((a, b) => {
+						const priorityA =
+							priorityByTitle.get(a.title) ?? Number.MAX_SAFE_INTEGER;
+						const priorityB =
+							priorityByTitle.get(b.title) ?? Number.MAX_SAFE_INTEGER;
+
+						return priorityA - priorityB;
+					});
+
+				if (opportunities.length === 0) return null;
+
+				return (
+					<section key={category.key} className="space-y-3">
+						<div
+							className={`rounded-lg border px-4 py-3 ${category.banner}`}
+						>
+							<div className="flex flex-wrap items-center justify-between gap-2">
+								<h2 className="text-sm font-semibold">
+									{category.label}
+								</h2>
+
+								<span className="rounded-full bg-white/70 px-2.5 py-1 text-xs font-medium dark:bg-black/20">
+									{opportunities.length} suggestions
+								</span>
+							</div>
+
+							<p className="mt-1 text-xs leading-relaxed opacity-80">
+								{category.desc}
+							</p>
+						</div>
+
+						<div className="space-y-3">
+							{opportunities.map((opportunity) => (
+								<OpportunityCard
+									key={opportunity.title}
+									o={opportunity}
+									fallbackPriority={
+										priorityByTitle.get(opportunity.title) ??
+										1
+									}
+								/>
+							))}
+						</div>
+					</section>
+				);
+			})}
+
+			{/* Reality Check */}
+			{report.risks.length > 0 && (
+				<section className="rounded-xl border border-amber-200 bg-amber-50/70 p-4 dark:border-amber-900 dark:bg-amber-950/20 sm:p-5">
+					<h2 className="flex items-center gap-2 text-sm font-semibold text-amber-950 dark:text-amber-200">
+						<span aria-hidden>⚠</span>
+						Keep in mind
+					</h2>
+
+					<div className="mt-3 text-amber-950/90 dark:text-amber-100/90">
+						<BulletList items={report.risks} />
+					</div>
+				</section>
+			)}
+
+			<p className="text-xs text-muted-foreground">
+				Generated by AI from your tracked citation data. Suggestions
+				are a starting point — apply your own judgment before acting.
+			</p>
+		</div>
+	);
+}
+
+
+
+==================================================
+FILE: \apps\web\src\components\dashboard-pages\opportunities-page.tsx
+==================================================
+/**
+ * The page renders a structured opportunities report. We assemble a deterministic
+ * digest of the brand's tracked citation data (per-query standing vs the leading
+ * competitor over 7d + 30d, citation difficulty, where answers are sourced, and
+ * per-platform visibility) and make a single structured LLM completion (no web
+ * search) to turn it into categorized opportunities. The report is cached
+ * server-side and regenerated only when stale — see server/opportunities.ts.
+ */
+
+import { IconClock } from "@tabler/icons-react";
+import { Skeleton } from "@workspace/ui/components/skeleton";
+import { Spinner } from "@workspace/ui/components/spinner";
+import { CountryDropdown } from "@/components/filter-bar";
+import { OpportunitiesReport } from "@/components/opportunities-report";
+import { PageHeader } from "@/components/page-header";
+import { useBrandId } from "@/hooks/use-brand-id";
+import { useIsClientPortal } from "@/hooks/use-client-portal";
+import { useOpportunities } from "@/hooks/use-opportunities";
+
+export function OpportunitiesPage() {
+	const brandId = useBrandId();
+	const isClientPortal = useIsClientPortal();
+	const { data, isLoading, error } = useOpportunities(brandId);
+
+	const infoContent = "Recommendations based on your visibility and citation metrics. Refreshed weekly.";
+
+	let content: React.ReactNode;
+	if (isLoading) {
+		content = isClientPortal ? <ClientLoadingState /> : <LoadingState />;
+	} else if (error) {
+		content = <EmptyCard>Couldn't generate recommendations right now. Reload the page to try again.</EmptyCard>;
+	} else if (data?.reason === "not-generated") {
+		content = <EmptyCard>Recommendations for this brand are still being prepared. Check back soon.</EmptyCard>;
+	} else if (!data || data.reason === "insufficient-data" || !data.report) {
+		content = (
+			<EmptyCard>
+				We need a bit more tracking data before we can recommend opportunities — check back once your prompts have run
+				for a few days.
+			</EmptyCard>
+		);
+	} else {
+		content = <OpportunitiesReport report={data.report} />;
+	}
+
+	return (
+		<PageHeader
+			title="Opportunities"
+			subtitle="What to create, pitch, and seed to earn more AI citations — generated from your tracked answer data."
+			infoContent={infoContent}
+		>
+			<div className="space-y-6">
+				<div className="w-full min-w-0">
+					<CountryDropdown />
+				</div>
+				{data?.report && data.lastEvaluatedAt && <LastEvaluatedAt date={data.lastEvaluatedAt} />}
+				{content}
+			</div>
+		</PageHeader>
+	);
+}
+
+function LastEvaluatedAt({ date }: { date: string }) {
+	return (
+		<p className="flex items-center gap-1.5 text-sm text-muted-foreground">
+			<IconClock className="size-4" aria-hidden />
+			Last evaluated{" "}
+			<time dateTime={date}>
+				{new Date(date).toLocaleDateString(undefined, { month: "long", day: "numeric", year: "numeric" })}
+			</time>
+		</p>
+	);
+}
+
+function EmptyCard({ children }: { children: React.ReactNode }) {
+	return (
+		<div className="rounded-xl border border-border">
+			<p className="px-6 py-10 text-center text-sm text-muted-foreground">{children}</p>
+		</div>
+	);
+}
+
+function ClientLoadingState() {
+	return (
+		<div className="space-y-3">
+			{[0, 1, 2].map((i) => (
+				<Skeleton key={i} className="h-28 w-full rounded-xl" />
+			))}
+		</div>
+	);
+}
+
+function LoadingState() {
+	return (
+		<div className="space-y-6">
+			<div className="flex items-center gap-2 text-sm text-muted-foreground">
+				<Spinner />
+				Analyzing your citation landscape and drafting your opportunities…
+			</div>
+			<div className="space-y-2">
+				<Skeleton className="h-6 w-2/3" />
+				<Skeleton className="h-4 w-full max-w-[70ch]" />
+				<Skeleton className="h-4 w-1/2" />
+			</div>
+			<div className="space-y-3">
+				{[0, 1, 2].map((i) => (
+					<Skeleton key={i} className="h-28 w-full rounded-xl" />
+				))}
+			</div>
+		</div>
+	);
+}
+
+
+
+==================================================
+FILE: \apps\web\src\hooks\use-chart-export.tsx
+==================================================
+import { useRouteContext } from "@tanstack/react-router";
+import type { ClientConfig } from "@workspace/config/types";
+import html2canvas from "html2canvas-pro";
+import { useCallback, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { ChartExportPreview, type ChartExportPreviewProps } from "@/components/chart-export-preview";
+
+export function useChartExport(fileName: string) {
+	const [isExporting, setIsExporting] = useState(false);
+	const [exportData, setExportData] = useState<ChartExportPreviewProps | null>(null);
+	const containerRef = useRef<HTMLDivElement | null>(null);
+	const exportingRef = useRef(false);
+
+	const context = useRouteContext({ strict: false }) as { clientConfig?: ClientConfig };
+	const branding = context.clientConfig?.branding;
+	const mode = context.clientConfig?.mode;
+
+	const handleExport = useCallback(
+		async (data: Omit<ChartExportPreviewProps, "branding">) => {
+			if (exportingRef.current) return;
+			exportingRef.current = true;
+			setIsExporting(true);
+
+			const exportProps: ChartExportPreviewProps = {
+				...data,
+				branding: {
+					name: branding?.name,
+					icon: branding?.icon,
+					parentUrl: branding?.parentUrl,
+					isWhitelabel: mode === "whitelabel",
+					chartColors: branding?.chartColors ?? [],
+				},
+			};
+
+			setExportData(exportProps);
+
+			// Wait for React to render the portal, then capture it
+			await new Promise((r) => setTimeout(r, 200));
+
+			try {
+				if (!containerRef.current) throw new Error("Export container not mounted");
+
+				const canvas = await html2canvas(containerRef.current, {
+					scale: 1,
+					backgroundColor: "#ffffff",
+					logging: false,
+					useCORS: true,
+				});
+
+				const link = document.createElement("a");
+				link.download = `${fileName}.png`;
+				link.href = canvas.toDataURL("image/png");
+				link.click();
+			} catch (error) {
+				console.error("Error exporting chart:", error);
+			} finally {
+				setExportData(null);
+				exportingRef.current = false;
+				setIsExporting(false);
+			}
+		},
+		[branding, mode, fileName],
+	);
+
+	const portal = exportData
+		? createPortal(
+				<div
+					ref={containerRef}
+					style={{
+						position: "fixed",
+						left: "-9999px",
+						top: 0,
+						zIndex: -1,
+						pointerEvents: "none",
+					}}
+				>
+					<ChartExportPreview {...exportData} />
+				</div>,
+				document.body,
+			)
+		: null;
+
+	return { isExporting, handleExport, portal };
+}
+
+
+
+==================================================
+FILE: \apps\web\src\hooks\use-dashboard-summary.tsx
+==================================================
+import { useQuery } from "@tanstack/react-query";
+import { useResolvedBrandId } from "@/hooks/use-brand-id";
+import { useDashboardCountry } from "@/hooks/use-list-filters";
+import type { LookbackPeriod } from "@/lib/lookback";
+import { getDashboardSummaryFn } from "@/server/dashboard";
+
+export interface DashboardFilters {
+	lookback: LookbackPeriod;
+	model?: string;
+	tags?: string[];
+}
+
+export const dashboardKeys = {
+	all: ["dashboard"] as const,
+	summary: (brandId: string, filters: DashboardFilters, country?: string, market?: string) =>
+		[...dashboardKeys.all, "summary", brandId, filters, country, market] as const,
+};
+
+export function useDashboardSummary(brandId?: string, filters: DashboardFilters = { lookback: "1m" }) {
+	const resolvedBrandId = useResolvedBrandId(brandId);
+	const { country, market, ready } = useDashboardCountry();
+
+	const query = useQuery({
+		queryKey: dashboardKeys.summary(resolvedBrandId || "", filters, country, market),
+		queryFn: () =>
+			getDashboardSummaryFn({
+				data: {
+					brandId: resolvedBrandId!,
+					lookback: filters.lookback,
+					model: filters.model,
+					country,
+					market,
+					tags: filters.tags?.join(","),
+					timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+				},
+			}),
+		enabled: !!resolvedBrandId && ready,
+		staleTime: 30_000,
+		refetchOnWindowFocus: true,
+		refetchOnReconnect: true,
+		refetchInterval: 60_000,
+		placeholderData: (prev) => prev,
+	});
+
+	return {
+		data: query.data,
+		isLoading: query.isLoading,
+		error: query.error,
+		refetch: query.refetch,
+	};
+}
+
+
+
+==================================================
+FILE: \apps\web\src\hooks\use-opportunities.tsx
+==================================================
+import { useQuery } from "@tanstack/react-query";
+import { useResolvedBrandId } from "@/hooks/use-brand-id";
+import { useDashboardCountry } from "@/hooks/use-list-filters";
+import { getOpportunitiesFn } from "@/server/opportunities-fn";
+
+const opportunitiesKeys = {
+	all: ["opportunities-report"] as const,
+	detail: (brandId: string, country?: string, market?: string) =>
+		[...opportunitiesKeys.all, brandId, country, market] as const,
+};
+
+/**
+ * Opportunities AEO report. The server returns a stored report and regenerates it
+ * only when the latest is stale, so this is held for the session (staleTime:
+ * Infinity, no refetch-on-focus) rather than refetched.
+ */
+export function useOpportunities(brandId?: string) {
+	const resolvedBrandId = useResolvedBrandId(brandId);
+	const { country, market, ready } = useDashboardCountry();
+
+	const query = useQuery({
+		queryKey: opportunitiesKeys.detail(resolvedBrandId || "", country, market),
+		queryFn: () =>
+			getOpportunitiesFn({
+				data: {
+					brandId: resolvedBrandId!,
+					timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+					country,
+					market,
+				},
+			}),
+		enabled: !!resolvedBrandId && ready,
+		staleTime: Number.POSITIVE_INFINITY,
+		refetchOnWindowFocus: false,
+		retry: false,
+	});
+
+	return {
+		data: query.data,
+		isLoading: query.isLoading,
+		error: query.error,
+		refetch: query.refetch,
+	};
+}
+
+
+
+==================================================
+FILE: \apps\web\src\lib\citations-export.ts
+==================================================
+import ExcelJS from "exceljs";
+import type { CitationData } from "@/components/citations/types";
+import { escapeHtml, openPrintReport } from "@/lib/print-report";
+
+export interface CitationsExportOptions {
+  brandName: string;
+  data: CitationData;
+  lookback: string;
+  model?: string;
+  country?: string;
+  market?: string;
+  tags?: string[];
+  includeRawData?: boolean;
+}
+
+const safeName = (value: string) => value.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "") || "brand";
+const pct = (value: number) => `${Number(value || 0).toFixed(1)}%`;
+function download(blob: Blob, filename: string) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a"); a.href = url; a.download = filename; document.body.appendChild(a); a.click(); a.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+function csvCell(value: unknown): string {
+  const text = value == null ? "" : typeof value === "object" ? JSON.stringify(value) : String(value);
+  return `"${text.replace(/"/g, '""')}"`;
+}
+function csv(rows: unknown[][]) { return rows.map((row) => row.map(csvCell).join(",")).join("\r\n"); }
+function objectRows(items: readonly unknown[]): Record<string, unknown>[] { return items as Record<string, unknown>[]; }
+function metadata(o: CitationsExportOptions) {
+  return [["Brand", o.brandName], ["Period", o.lookback], ["Model", o.model || "All models"], ["Country", o.country || "All countries"], ["Market", o.market || "All markets"], ["Tags", o.tags?.join(", ") || "All tags"], ["Generated", new Date().toISOString()]];
+}
+function dataSections(o: CitationsExportOptions) {
+  const d = o.data;
+  return [
+    ["Category Distribution", Object.entries(d.categoryCounts ?? {}).map(([category, count]) => ({ category, citations: count }))],
+    ["Page Type Distribution", (d.pageTypeDistribution ?? []).map((x) => ({ pageType: x.pageType, citations: x.count }))],
+    ["Citation Category Trends", d.citationTimeSeries ?? []],
+    ["Page Type Trends", d.pageTypeTimeSeries ?? []],
+    ["Competitors", d.competitors ?? []],
+    ["Competitor-Only Prompts", d.competitorOnlyPrompts ?? []],
+    ["New URLs", d.whatsChanged?.newUrls ?? []],
+    ["Dropped URLs", d.whatsChanged?.droppedUrls ?? []],
+    ["New Domains", d.whatsChanged?.newDomains ?? []],
+    ["Dropped Domains", d.whatsChanged?.droppedDomains ?? []],
+    ["Reddit Citations", d.subreddits ?? []],
+    ["Google Shopping Products", d.googleModule?.shopping.products ?? []],
+    ["Google Search Queries", d.googleModule?.search.queries ?? []],
+  ] as const;
+}
+function buildHtml(o: CitationsExportOptions) {
+  const d = o.data;
+  const sections = dataSections(o);
+  const meta = metadata(o).map(([k, v]) => `<tr><th>${escapeHtml(k)}</th><td>${escapeHtml(v)}</td></tr>`).join("");
+  const table = (title: string, rows: Record<string, unknown>[]) => {
+    if (!rows.length) return `<section><h2>${escapeHtml(title)}</h2><p class="empty">No data in this section.</p></section>`;
+    const keys = [...new Set(rows.flatMap((r) => Object.keys(r)))];
+    return `<section><h2>${escapeHtml(title)}</h2><table><thead><tr>${keys.map((k) => `<th>${escapeHtml(k)}</th>`).join("")}</tr></thead><tbody>${rows.map((r) => `<tr>${keys.map((k) => `<td>${escapeHtml(r[k])}</td>`).join("")}</tr>`).join("")}</tbody></table></section>`;
+  };
+  const rawAppendix = o.includeRawData ? `<section><h2>Detailed Data Appendix</h2><p>Dashboard dataset export (aggregated analytics; not raw provider responses).</p><pre>${escapeHtml(JSON.stringify(d, null, 2))}</pre></section>` : "";
+  const summary = `<section class="kpis"><div><small>Total citations</small><strong>${d.totalCitations.toLocaleString()}</strong></div><div><small>Unique domains</small><strong>${d.uniqueDomains.toLocaleString()}</strong></div><div><small>Brand citation share</small><strong>${pct(d.totalCitations ? (d.categoryCounts.brand / d.totalCitations) * 100 : 0)}</strong></div><div><small>Window</small><strong>${escapeHtml(o.lookback)}</strong></div></section>`;
+  return `<div class="report"><div class="cover"><p class="brand">ROAS AI VISIBILITY</p><p class="eyebrow">SOURCE INTELLIGENCE REPORT</p><h1>Citations Analysis</h1><p>${escapeHtml(o.brandName)}</p><p class="cover-meta">${escapeHtml(o.lookback)} · Generated ${new Date().toLocaleDateString()}</p></div><section><h2>Executive Summary</h2>${summary}<table class="meta"><tbody>${meta}</tbody></table></section>${sections.map(([title, items]) => table(title, objectRows(items))).join("")}${rawAppendix}</div><style>
+*{box-sizing:border-box}body{font:10px/1.5 Arial,sans-serif;color:#172033;margin:0;background:#fff}.report{padding:16px}.cover{background:linear-gradient(135deg,#101b33,#25426f);color:#fff;padding:34px 28px;margin-bottom:24px;min-height:190px}.brand{letter-spacing:2px;font-weight:bold;color:#93c5fd}.eyebrow{letter-spacing:2px;color:#93c5fd;font-weight:bold;font-size:9px}.cover h1{font-size:28px;margin:22px 0 4px}.cover-meta{color:#dbeafe}.section{margin-top:24px}h2{font-size:16px;border-bottom:1px solid #dbe3ef;padding-bottom:7px;margin:20px 0 12px;color:#14213a}table{border-collapse:collapse;width:100%;margin:8px 0 18px;table-layout:auto}th,td{border:1px solid #dce3ec;padding:6px;text-align:left;vertical-align:top;word-break:break-word}th{background:#eef3f9;color:#20324c;font-weight:bold}td{font-size:9px}.meta th{width:150px}.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:12px 0}.kpis div{border:1px solid #dce3ec;background:#f8fafc;padding:12px}.kpis small{display:block;color:#64748b}.kpis strong{font-size:17px}.empty{color:#64748b}@media print{body{margin:0}.cover{page-break-after:always}h2{page-break-after:avoid}tr{page-break-inside:avoid}}
+</style>`;
+}
+export function exportCitationsPdf(o: CitationsExportOptions) { openPrintReport("Citations Report", buildHtml(o)); }
+export async function exportCitationsExcel(o: CitationsExportOptions) {
+  const wb = new ExcelJS.Workbook(); wb.creator = "ROAS AI Visibility"; wb.created = new Date();
+  const meta = wb.addWorksheet("Report Info"); meta.addRows([["CITATIONS REPORT"], ...metadata(o)]); meta.getColumn(1).width = 24; meta.getColumn(2).width = 42; meta.getRow(1).font = { bold: true, size: 16 };
+  const summary = wb.addWorksheet("Summary"); summary.addRows([["Metric", "Value"], ["Total citations", o.data.totalCitations], ["Unique domains", o.data.uniqueDomains], ["Brand citation share (%)", o.data.totalCitations ? (o.data.categoryCounts.brand / o.data.totalCitations) * 100 : 0]]); summary.getRow(1).font = { bold: true };
+  for (const [name, items] of dataSections(o)) {
+    const rows = objectRows(items); const ws = wb.addWorksheet(name.slice(0, 31));
+    if (!rows.length) { ws.addRow(["No data available"]); continue; }
+    const keys = [...new Set(rows.flatMap((r) => Object.keys(r)))]; ws.columns = keys.map((key) => ({ header: key, key, width: Math.min(Math.max(key.length + 4, 18), 55) }));
+    ws.addRows(rows.map((r) => Object.fromEntries(keys.map((k) => [k, r[k] ?? ""])))); ws.views = [{ state: "frozen", ySplit: 1 }]; ws.autoFilter = { from: { row: 1, column: 1 }, to: { row: 1, column: keys.length } }; ws.getRow(1).font = { bold: true };
+  }
+  if (o.includeRawData) { const appendix = wb.addWorksheet("Data Appendix"); appendix.addRow(["Dataset", "JSON data"]); appendix.getRow(1).font = { bold: true }; appendix.getColumn(1).width = 28; appendix.getColumn(2).width = 100; appendix.addRow(["Citation dashboard datasets", JSON.stringify(o.data)]); appendix.getColumn(2).alignment = { wrapText: true }; }
+  const buffer = await wb.xlsx.writeBuffer(); download(new Blob([buffer], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }), `${safeName(o.brandName)}-citations.xlsx`);
+}
+export function exportCitationsCsv(o: CitationsExportOptions) {
+  const rows: unknown[][] = [["CITATIONS REPORT"], ...metadata(o), [], ["SUMMARY"], ["Metric", "Value"], ["Total citations", o.data.totalCitations], ["Unique domains", o.data.uniqueDomains], ["Brand citation share (%)", o.data.totalCitations ? (o.data.categoryCounts.brand / o.data.totalCitations) * 100 : 0]];
+  for (const [name, items] of dataSections(o)) { const records = objectRows(items); rows.push([], [name], records.length ? Object.keys(records[0]) : ["No data"], ...records.map((r) => Object.values(r))); }
+  if (o.includeRawData) rows.push([], ["APPENDIX NOTE"], ["This export includes detailed dashboard datasets, not raw provider responses."]);
+  download(new Blob(["\uFEFF", csv(rows)], { type: "text/csv;charset=utf-8" }), `${safeName(o.brandName)}-citations.csv`);
+}
+
+
+
+==================================================
+FILE: \apps\web\src\lib\overview-export.ts
+==================================================
+
+import ExcelJS from "exceljs";
+import { LANDSCAPE_METRICS, type LandscapeMetric } from "@/lib/landscape";
+import { METRIC_META } from "@/lib/overview-metrics";
+import type { DashboardSummaryResponse } from "@/server/dashboard";
+
+export type OverviewExportOptions = {
+    brandName: string;
+    summary: DashboardSummaryResponse;
+    lookback: string;
+    model?: string;
+    includeRawData: boolean;
+};
+
+type ExportSheet = {
+    name: string;
+    rows: (string | number | null)[][];
+};
+
+function metricLabel(metric: LandscapeMetric): string {
+    return METRIC_META[metric].label;
+}
+
+function buildSummaryRows(
+    options: OverviewExportOptions,
+): ExportSheet {
+    const { summary, brandName, lookback, model } = options;
+
+    const rows: ExportSheet["rows"] = [
+        ["ROAS AI Visibility - Overview Report"],
+        ["Brand", brandName],
+        ["Reporting period", lookback],
+        ["AI model", model ?? "All models"],
+        ["Generated at", new Date().toLocaleString()],
+        [],
+        ["Metric", "Current value", "Change from period start"],
+    ];
+
+    for (const metric of LANDSCAPE_METRICS) {
+        const card = summary.cards[metric];
+
+        rows.push([
+            metricLabel(metric),
+            card?.value ?? null,
+            card?.change ?? null,
+        ]);
+    }
+
+    rows.push(
+        [],
+        ["Prompts tracked", summary.totalPrompts],
+        ["Evaluations", summary.totalRuns],
+        ["Last updated", summary.lastUpdatedAt ?? "Never"],
+    );
+
+    return { name: "Summary", rows };
+}
+
+function buildCompetitorRows(
+    summary: DashboardSummaryResponse,
+): ExportSheet {
+    const headers = [
+        "Rank",
+        "Company",
+        "Domain",
+        "Your brand",
+        ...LANDSCAPE_METRICS.map(metricLabel),
+    ];
+
+    const rows: ExportSheet["rows"] = [headers];
+
+    const companies = summary.landscape.companies;
+
+    companies.forEach((company, index) => {
+        rows.push([
+            index + 1,
+            company.name,
+            company.domain ?? "",
+            company.isBrand ? "Yes" : "No",
+            ...LANDSCAPE_METRICS.map(
+                (metric) => company.totals[metric] ?? null,
+            ),
+        ]);
+    });
+
+    return { name: "Competitors", rows };
+}
+
+function buildModelRows(
+    summary: DashboardSummaryResponse,
+): ExportSheet {
+    const rows: ExportSheet["rows"] = [
+        [
+            "Company",
+            "AI model",
+            ...LANDSCAPE_METRICS.map(metricLabel),
+        ],
+    ];
+
+    for (const company of summary.landscape.companies) {
+        for (const modelId of summary.landscape.models) {
+            const values = company.byModel[modelId];
+
+            rows.push([
+                company.name,
+                modelId,
+                ...LANDSCAPE_METRICS.map(
+                    (metric) => values?.[metric] ?? null,
+                ),
+            ]);
+        }
+    }
+
+    return { name: "AI Models", rows };
+}
+
+function buildDailyHistoryRows(
+    summary: DashboardSummaryResponse,
+): ExportSheet {
+    const rows: ExportSheet["rows"] = [
+        [
+            "Date",
+            "Company",
+            ...LANDSCAPE_METRICS.map(metricLabel),
+        ],
+    ];
+
+    for (const [dateIndex, date] of summary.landscape.dates.entries()) {
+        for (const company of summary.landscape.companies) {
+            rows.push([
+                date,
+                company.name,
+                ...LANDSCAPE_METRICS.map(
+                    (metric) => company.series[metric][dateIndex] ?? null,
+                ),
+            ]);
+        }
+    }
+
+    return { name: "Daily History", rows };
+}
+
+function buildSheets(options: OverviewExportOptions): ExportSheet[] {
+	const sheets: ExportSheet[] = [
+		buildSummaryRows(options),
+		buildCompetitorRows(options.summary),
+		buildModelRows(options.summary),
+	];
+
+	if (options.includeRawData) {
+		sheets.push(buildDailyHistoryRows(options.summary));
+	}
+
+	return sheets;
+}
+
+function downloadFile(blob: Blob, filename: string): void {
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function csvValue(value: string | number | null): string {
+    if (value === null) return "";
+
+    const text = String(value);
+
+    return `"${text.replace(/"/g, '""')}"`;
+}
+
+function buildCsv(sheets: ExportSheet[]): string {
+    const lines: string[] = [];
+
+    for (const sheet of sheets) {
+        if (lines.length > 0) {
+            lines.push("");
+            lines.push("");
+        }
+
+        lines.push(csvValue(sheet.name));
+        for (const row of sheet.rows) {
+            lines.push(row.map(csvValue).join(","));
+        }
+    }
+
+    return `\uFEFF${lines.join("\r\n")}`;
+}
+
+export async function exportOverviewExcel(
+    options: OverviewExportOptions,
+): Promise<void> {
+    const sheets = buildSheets(options);
+    const workbook = new ExcelJS.Workbook();
+
+    workbook.creator = "ROAS AI Visibility";
+    workbook.created = new Date();
+    workbook.modified = new Date();
+
+    for (const sheetData of sheets) {
+        const worksheet = workbook.addWorksheet(sheetData.name);
+
+        worksheet.addRows(sheetData.rows);
+
+        const headerRow = sheetData.name === "Summary" ? 7 : 1;
+
+        worksheet.getRow(headerRow).font = {
+            bold: true,
+            color: { argb: "FFFFFFFF" },
+        };
+
+        worksheet.getRow(headerRow).fill = {
+            type: "pattern",
+            pattern: "solid",
+            fgColor: { argb: "FF243447" },
+        };
+
+        worksheet.views = [{ state: "frozen", ySplit: headerRow }];
+
+        worksheet.columns.forEach((column) => {
+            column.width = 20;
+        });
+
+        worksheet.getColumn(1).width = 28;
+    }
+
+    const buffer = await workbook.xlsx.writeBuffer();
+
+    const blob = new Blob(
+        [buffer as BlobPart],
+        {
+            type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        },
+    );
+
+    downloadFile(blob, "ROAS-Overview-Report.xlsx");
+}
+
+export function exportOverviewCsv(
+    options: OverviewExportOptions,
+): void {
+    const sheets = buildSheets(options);
+    const csv = buildCsv(sheets);
+
+    const blob = new Blob(
+        [csv],
+        { type: "text/csv;charset=utf-8;" },
+    );
+
+    downloadFile(blob, "ROAS-Overview-Report.csv");
+}
+
+
+
+==================================================
+FILE: \apps\web\src\lib\query-fan-out-export.ts
+==================================================
+import ExcelJS from "exceljs";
+import { getQueryFanoutFn } from "@/server/query-fanout";
+import { escapeHtml, openPrintReport } from "@/lib/print-report";
+import type { ExportFormat } from "@/components/export-dialog";
+import type { QueryFanoutFilters } from "@/hooks/use-query-fanout";
+
+
+export interface QueryFanoutExportOptions {
+    format: ExportFormat;
+    includeRawData: boolean;
+    brandName: string;
+    brandId: string;
+    lookback: QueryFanoutFilters["lookback"];
+    model?: string;
+    tags?: string[];
+    country?: string;
+    market?: string;
+}
+
+
+function downloadBlob(blob: Blob, filename: string) {
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = filename;
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    URL.revokeObjectURL(url);
+}
+function csvCell(value: unknown): string {
+    const text = value == null ? "" : typeof value === "object" ? JSON.stringify(value) : String(value);
+    return `"${text.replace(/"/g, '""')}"`;
+}
+function csvRows(rows: unknown[][]): string {
+    return rows.map((row) => row.map(csvCell).join(",")).join("\r\n");
+}
+function flatten(value: unknown): string {
+    if (value == null) return "";
+    if (typeof value === "string") return value;
+    try { return JSON.stringify(value); } catch { return String(value); }
+}
+function tableHtml(title: string, headers: string[], rows: unknown[][]): string {
+    const head = headers.map((h) => `<th>${escapeHtml(h)}</th>`).join("");
+    const body = rows.map((row) => `<tr>${row.map((v) => `<td>${escapeHtml(flatten(v))}</td>`).join("")}</tr>`).join("");
+    return `<h2>${escapeHtml(title)}</h2><table><thead><tr>${head}</tr></thead><tbody>${body || `<tr><td colspan="${headers.length}" class="muted">No data</td></tr>`}</tbody></table>`;
+}
+function normalizeRows(rows: unknown[], keys: string[]): unknown[][] {
+    return rows.map((item) => keys.map((key) => (item as Record<string, unknown>)[key]));
+}
+
+export async function exportQueryFanout(options: QueryFanoutExportOptions): Promise<void> {
+    const data = await getQueryFanoutFn({
+        data: {
+            brandId: options.brandId,
+            lookback: options.lookback ?? "1m",
+            model: options.model,
+            country: options.country,
+            market: options.market,
+            tags: options.tags?.length ? options.tags.join(",") : undefined,
+            timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+        }
+    });
+    const prompts = data.byPrompt ?? [];
+    const topQueries = data.topQueries ?? [];
+    const promptRows = prompts.flatMap((p) => (p.variations ?? []).map((v) => [p.promptValue, v.query, (v as any).runs ?? (v as any).count ?? ""]));
+    const topRows = topQueries.map((q) => [q.query, flatten(q)]);
+    const termRows = (data.terms ?? []).map((term) => [flatten(term)]);
+    const wordChanges = data.wordChanges ?? { added: [], dropped: [], preserved: [] };
+    const changeRows = [
+        ...(wordChanges.added ?? []).map((word) => ["Added", word]),
+        ...(wordChanges.dropped ?? []).map((word) => ["Dropped", word]),
+        ...(wordChanges.preserved ?? []).map((word) => ["Preserved", word]),
+    ];
+    const date = new Date().toISOString().slice(0, 10);
+    const base = `query-fan-out-${options.brandName.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-${date}`;
+    const kpis = [
+        ["Metric", "Value"],
+        ["Search Prompt Runs", data.totalRuns],
+        ["Runs with Known Queries", data.fanoutRuns],
+        ["Runs with Unknown Queries", data.totalRuns - data.fanoutRuns],
+        ["Total Queries", data.totalQueries],
+        ["Unique Queries", data.uniqueQueries],
+        ["Average Fan-Out", data.avgPerExecution],
+        ["Coverage Rate", `${data.coverageRate}%`],
+    ];
+    if (options.format === "csv") {
+        const sections = [
+            "QUERY FAN-OUT REPORT", csvRows([["Brand", options.brandName], ["Generated", new Date().toLocaleString()], ["Period", options.lookback ?? "1m"], ["Model", options.model ?? "All models"]]),
+            "SUMMARY", csvRows(kpis), "PROMPT VARIATIONS", csvRows([["Prompt", "Query variation", "Runs/Count"], ...promptRows]),
+            "TOP QUERIES", csvRows([["Query", "Query details"], ...topRows]),
+            "QUERY TERMS", csvRows([["Term analysis"], ...termRows]),
+            "WORD CHANGES", csvRows([["Change", "Word"], ...changeRows]),
+        ];
+        if (options.includeRawData) sections.push("DETAILED DATA APPENDIX", csvRows([["Prompt", "Query", "Count"], ...promptRows]));
+        downloadBlob(new Blob([sections.join("\r\n\r\n")], { type: "text/csv;charset=utf-8" }), `${base}.csv`);
+        return;
+    }
+    if (options.format === "xlsx") {
+        const workbook = new ExcelJS.Workbook();
+        workbook.creator = "ROAS AI Visibility";
+        workbook.created = new Date();
+        const addSheet = (name: string, rows: unknown[][]) => {
+            const sheet = workbook.addWorksheet(name);
+            rows.forEach((row) => sheet.addRow(row.map(flatten)));
+            sheet.views = [{ state: "frozen", ySplit: 1 }];
+            sheet.autoFilter = { from: "A1", to: { row: Math.max(1, rows.length), column: Math.max(1, rows[0]?.length ?? 1) } }; 
+            sheet.getRow(1).font = { bold: true, color: { argb: "FFFFFFFF" } };
+            sheet.getRow(1).fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF1E293B" } };
+            sheet.columns.forEach((column, index) => { const columnNumber = column.number ?? index + 1; column.width = Math.min(55, Math.max(14, ...sheet.getColumn(columnNumber).values.map((v) => String(v ?? "").length + 2))); });
+            return sheet;
+        };
+        addSheet("Summary", kpis);
+        addSheet("Prompt Variations", [["Prompt", "Query variation", "Runs/Count"], ...promptRows]);
+        addSheet("Top Queries", [["Query", "Query details"], ...topRows]);
+        addSheet("Query Terms", [["Term analysis"], ...termRows]);
+        addSheet("Word Changes", [["Change", "Word"], ...changeRows]);
+        if (options.includeRawData) addSheet("Detailed Appendix", [["Prompt", "Query", "Count"], ...promptRows]);
+        const buffer = await workbook.xlsx.writeBuffer();
+        downloadBlob(new Blob([buffer], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }), `${base}.xlsx`);
+        return;
+    }
+    const body = `<div class="report-header"><div><div class="brand-mark">ROAS AI VISIBILITY</div><h1>Query Fan-Out Report</h1><p>${escapeHtml(options.brandName)}</p></div><div class="meta"><p>Generated ${escapeHtml(new Date().toLocaleString())}</p><p>Period: ${escapeHtml(options.lookback ?? "1m")}</p><p>Model: ${escapeHtml(options.model ?? "All models")}</p></div></div><div class="summary">${[["Search Prompt Runs", data.totalRuns], ["Known-query Runs", data.fanoutRuns], ["Total Queries", data.totalQueries], ["Average Fan-Out", data.avgPerExecution]].map(([label, value]) => `<div class="kpi"><div class="kpi-label">${escapeHtml(label)}</div><div class="kpi-value">${escapeHtml(value)}</div></div>`).join("")}</div>` + tableHtml("Prompt Query Variations", ["Prompt", "Query Variation", "Runs/Count"], promptRows) + tableHtml("Top Queries", ["Query", "Query details"], topRows) + tableHtml("Query Terms", ["Term analysis"], termRows) + tableHtml("Query Word Changes", ["Change", "Word"], changeRows) + (options.includeRawData ? tableHtml("Detailed Appendix", ["Prompt", "Query", "Count"], promptRows) : "");
+    openPrintReport(`Query Fan-Out - ${options.brandName}`, body);
+}
+
+
+
+==================================================
+FILE: \apps\web\src\lib\responses-export.ts
+==================================================
+import ExcelJS from "exceljs";
+import type { ResponseSearchFilters } from "@/hooks/use-responses";
+import type { SentimentFilter, ResponseSort } from "@/lib/sentiment";
+import { searchResponsesFn } from "@/server/responses";
+import { escapeHtml, openPrintReport } from "@/lib/print-report";
+
+export interface ResponsesExportOptions {
+	brandName: string;
+	brandId: string;
+	lookback: ResponseSearchFilters["lookback"];
+	model?: string;
+	tags?: string[];
+	promptIds?: string[];
+	query?: string;
+	sentiment?: SentimentFilter;
+	sort?: ResponseSort;
+	country?: string;
+	market?: string;
+	includeRawData: boolean;
+}
+
+type ResponseExportRecord = {
+	id: string;
+	promptId: string;
+	promptValue: string;
+	model: string;
+	provider: string;
+	version: string;
+	webQueries: string[];
+	brandMentioned: boolean;
+	competitorsMentioned: string[];
+	mentionAssessments: unknown;
+	rawOutput: unknown;
+	textContent: string;
+	createdAt: string;
+};
+
+const PAGE_SIZE = 15;
+
+function downloadBlob(blob: Blob, filename: string) {
+	const url = URL.createObjectURL(blob);
+	const anchor = document.createElement("a");
+	anchor.href = url;
+	anchor.download = filename;
+	document.body.appendChild(anchor);
+	anchor.click();
+	anchor.remove();
+	URL.revokeObjectURL(url);
+}
+
+function safeJson(value: unknown): string {
+	if (typeof value === "string") return value;
+	try {
+		return JSON.stringify(value, null, 2);
+	} catch {
+		return String(value ?? "");
+	}
+}
+
+function csvCell(value: unknown): string {
+	const text = value == null ? "" : typeof value === "object" ? JSON.stringify(value) : String(value);
+	return `"${text.replace(/"/g, '""')}"`;
+}
+
+function makeCsv(rows: unknown[][]): string {
+	return rows.map((row) => row.map(csvCell).join(",")).join("\r\n");
+}
+
+async function fetchAllResponses(options: ResponsesExportOptions): Promise<ResponseExportRecord[]> {
+	const baseData = {
+		brandId: options.brandId,
+		query: options.query || undefined,
+		lookback: options.lookback ?? "1m",
+		model: options.model,
+		tags: options.tags?.length ? options.tags.join(",") : undefined,
+		prompts: options.promptIds?.length ? options.promptIds.join(",") : undefined,
+		country: options.country,
+		market: options.market,
+		timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+		sentiment: options.sentiment,
+		sort: options.sort ?? "newest",
+	};
+	const first = await searchResponsesFn({ data: { ...baseData, page: 0 } });
+	const all: ResponseExportRecord[] = [...first.matches] as ResponseExportRecord[];
+	const totalPages = Math.ceil((first.matchedRuns ?? 0) / PAGE_SIZE);
+	for (let page = 1; page < totalPages; page++) {
+		const result = await searchResponsesFn({ data: { ...baseData, page } });
+		all.push(...(result.matches as ResponseExportRecord[]));
+	}
+	return all;
+}
+
+function buildMentionRows(records: ResponseExportRecord[], brandName: string) {
+	const rows: Array<Record<string, unknown>> = [];
+	for (const record of records) {
+		const assessments = record.mentionAssessments as {
+			brand?: Record<string, unknown>;
+			competitors?: Record<string, Record<string, unknown>>;
+		} | null;
+		if (record.brandMentioned) {
+			rows.push({
+				ResponseID: record.id,
+				Prompt: record.promptValue,
+				Model: record.model,
+				Company: brandName,
+				CompanyType: "Brand",
+				Mentioned: true,
+				Sentiment: assessments?.brand?.sentiment ?? "",
+				Position: assessments?.brand?.position ?? "",
+			});
+		}
+		for (const competitor of record.competitorsMentioned ?? []) {
+			const assessment = assessments?.competitors?.[competitor];
+			rows.push({
+				ResponseID: record.id,
+				Prompt: record.promptValue,
+				Model: record.model,
+				Company: competitor,
+				CompanyType: "Competitor",
+				Mentioned: true,
+				Sentiment: assessment?.sentiment ?? "",
+				Position: assessment?.position ?? "",
+			});
+		}
+	}
+	return rows;
+}
+
+function buildResponseRows(records: ResponseExportRecord[]) {
+	return records.map((record, index) => ({
+		"No.": index + 1,
+		"Response ID": record.id,
+		Prompt: record.promptValue || "(untitled prompt)",
+		Model: record.model,
+		Provider: record.provider,
+		Version: record.version,
+		"Evaluated At": record.createdAt,
+		"Brand Mentioned": record.brandMentioned ? "Yes" : "No",
+		"Competitors Mentioned": (record.competitorsMentioned ?? []).join(", "),
+		"Web Queries": (record.webQueries ?? []).join(" | "),
+		"AI Response": record.textContent,
+	}));
+}
+
+function buildWebQueryRows(records: ResponseExportRecord[]) {
+	return records.flatMap((record) =>
+		(record.webQueries ?? []).map((query) => ({
+			"Response ID": record.id,
+			Prompt: record.promptValue,
+			Model: record.model,
+			"Web Query": query,
+		})),
+	);
+}
+
+function applyTableStyle(sheet: ExcelJS.Worksheet) {
+	sheet.views = [{ state: "frozen", ySplit: 1 }];
+	const header = sheet.getRow(1);
+	header.font = { bold: true, color: { argb: "FFFFFFFF" } };
+	header.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF24364B" } };
+	header.alignment = { vertical: "middle", wrapText: true };
+	header.height = 28;
+	sheet.eachRow((row, rowNumber) => {
+		if (rowNumber > 1) {
+			row.alignment = { vertical: "top", wrapText: true };
+			if (rowNumber % 2 === 0) {
+				row.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF5F8FA" } };
+			}
+		}
+	});
+}
+
+function addObjectSheet(workbook: ExcelJS.Workbook, name: string, rows: Record<string, unknown>[]) {
+	const sheet = workbook.addWorksheet(name);
+	if (!rows.length) {
+		sheet.addRow(["No data"]);
+		return sheet;
+	}
+	const keys = Object.keys(rows[0]);
+	sheet.columns = keys.map((key) => ({
+		header: key,
+		key,
+		width: key === "AI Response" ? 70 : key === "Prompt" ? 45 : key.length < 16 ? 20 : 28,
+	}));
+	sheet.addRows(rows);
+	applyTableStyle(sheet);
+	sheet.autoFilter = { from: { row: 1, column: 1 }, to: { row: 1, column: keys.length } };
+	return sheet;
+}
+
+function buildPdf(options: ResponsesExportOptions, records: ResponseExportRecord[]) {
+	const generated = new Date().toLocaleString();
+	const responseCards = records.map((record, index) => {
+		const queries = record.webQueries?.length
+			? `<p><strong>Web queries:</strong> ${escapeHtml(record.webQueries.join(" · "))}</p>`
+			: "";
+		const competitors = record.competitorsMentioned?.length
+			? `<p><strong>Competitors mentioned:</strong> ${escapeHtml(record.competitorsMentioned.join(", "))}</p>`
+			: "";
+		const raw = options.includeRawData
+			? `<h3>Raw Output</h3><pre>${escapeHtml(safeJson(record.rawOutput))}</pre>`
+			: "";
+		return `<article class="response">
+			<div class="response-top"><strong>Response ${index + 1}</strong><span>${escapeHtml(new Date(record.createdAt).toLocaleString())}</span></div>
+			<p class="prompt"><strong>Prompt</strong><br>${escapeHtml(record.promptValue || "(untitled prompt)")}</p>
+			<div class="metadata"><span><strong>Model:</strong> ${escapeHtml(record.model)}</span><span><strong>Provider:</strong> ${escapeHtml(record.provider)}</span><span><strong>Version:</strong> ${escapeHtml(record.version)}</span><span><strong>Brand mentioned:</strong> ${record.brandMentioned ? "Yes" : "No"}</span></div>
+			${competitors}${queries}
+			<h3>AI Response</h3><div class="answer">${escapeHtml(record.textContent)}</div>
+			${raw}
+		</article>`;
+	}).join("");
+	const body = `<div class="report-header"><div><div class="brand-mark">ROAS AI VISIBILITY</div><h1>Responses Report</h1><p class="muted">AI-generated answers captured for ${escapeHtml(options.brandName)}</p></div><div class="meta"><p><strong>Period:</strong> ${escapeHtml(options.lookback ?? "1m")}</p><p><strong>Model:</strong> ${escapeHtml(options.model || "All models")}</p><p><strong>Generated:</strong> ${escapeHtml(generated)}</p></div></div>
+		<div class="summary"><div class="kpi"><div class="kpi-label">Responses exported</div><div class="kpi-value">${records.length}</div></div><div class="kpi"><div class="kpi-label">Brand mentioned</div><div class="kpi-value">${records.filter(r => r.brandMentioned).length}</div></div><div class="kpi"><div class="kpi-label">Distinct models</div><div class="kpi-value">${new Set(records.map(r => r.model)).size}</div></div><div class="kpi"><div class="kpi-label">Prompts covered</div><div class="kpi-value">${new Set(records.map(r => r.promptId)).size}</div></div></div>
+		<p class="section-note">Search: ${escapeHtml(options.query || "None")} · Sentiment: ${escapeHtml(options.sentiment || "All")} · Tags: ${escapeHtml(options.tags?.join(", ") || "All")} · Prompt selection: ${options.promptIds?.length ?? 0}</p>
+		${responseCards || "<p>No matching responses found.</p>"}
+		<style>.response{border:1px solid #d8dee8;border-radius:7px;padding:12px;margin:14px 0;page-break-inside:avoid}.response-top{display:flex;justify-content:space-between;color:#64748b;font-size:9px;border-bottom:1px solid #e2e8f0;padding-bottom:5px}.prompt{margin:10px 0}.metadata{display:flex;flex-wrap:wrap;gap:10px;color:#475569;font-size:9px;padding:6px;background:#f8fafc;border-radius:4px}.answer{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.55}.response h3{font-size:11px;margin:10px 0 5px}.response pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f1f5f9;padding:8px;font-size:8px}.response .answer{max-height:none}</style>`;
+	openPrintReport("ROAS Responses Report", body);
+}
+
+export async function exportResponses(
+	options: ResponsesExportOptions & { format: "pdf" | "xlsx" | "csv" },
+) {
+	const records = await fetchAllResponses(options);
+	const responseRows = buildResponseRows(records);
+	const mentionRows = buildMentionRows(records, options.brandName);
+	const webQueryRows = buildWebQueryRows(records);
+
+	if (options.format === "pdf") {
+		buildPdf(options, records);
+		return;
+	}
+
+	if (options.format === "xlsx") {
+		const workbook = new ExcelJS.Workbook();
+		workbook.creator = "ROAS AI Visibility";
+		workbook.created = new Date();
+		const summary = workbook.addWorksheet("Summary");
+		summary.addRows([
+			["ROAS AI Visibility — Responses Report"],
+			["Brand", options.brandName],
+			["Reporting Period", options.lookback ?? "1m"],
+			["Model", options.model || "All Models"],
+			["Search", options.query || "None"],
+			["Sentiment", options.sentiment || "All"],
+			["Tags", options.tags?.join(", ") || "All"],
+			["Prompt IDs", options.promptIds?.join(", ") || "All"],
+			["Country", options.country || "All"],
+			["Market", options.market || "All"],
+			["Responses Exported", records.length],
+			["Prompts Covered", new Set(records.map(r => r.promptId)).size],
+			["Models Covered", new Set(records.map(r => r.model)).size],
+			["Brand Mentioned", records.filter(r => r.brandMentioned).length],
+			["Generated At", new Date().toISOString()],
+		]);
+		summary.getColumn(1).width = 25;
+		summary.getColumn(2).width = 50;
+		summary.getRow(1).font = { bold: true, size: 16 };
+		addObjectSheet(workbook, "Responses", responseRows);
+		addObjectSheet(workbook, "Mentions", mentionRows);
+		addObjectSheet(workbook, "Web Queries", webQueryRows);
+		if (options.includeRawData) {
+			addObjectSheet(workbook, "Raw Output", records.map(record => ({
+				"Response ID": record.id,
+				Prompt: record.promptValue,
+				Model: record.model,
+				"Raw Output": safeJson(record.rawOutput),
+			})));
+		}
+		const buffer = await workbook.xlsx.writeBuffer();
+		downloadBlob(
+			new Blob([buffer], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }),
+			"roas-responses-report.xlsx",
+		);
+		return;
+	}
+
+	const csvRows: unknown[][] = [
+		["ROAS AI VISIBILITY — RESPONSES REPORT"],
+		["Brand", options.brandName],
+		["Reporting Period", options.lookback ?? "1m"],
+		["Model", options.model || "All Models"],
+		["Search", options.query || "None"],
+		["Sentiment", options.sentiment || "All"],
+		["Tags", options.tags?.join(", ") || "All"],
+		["Prompt IDs", options.promptIds?.join(", ") || "All"],
+		["Country", options.country || "All"],
+		["Market", options.market || "All"],
+		["Responses Exported", records.length],
+		["Generated At", new Date().toISOString()],
+		[],
+		["RESPONSES"],
+		responseRows.length ? Object.keys(responseRows[0]) : ["No response records"],
+		...responseRows.map(row => Object.values(row)),
+		[],
+		["MENTIONS"],
+		mentionRows.length ? Object.keys(mentionRows[0]) : ["No mention records"],
+		...mentionRows.map(row => Object.values(row)),
+		[],
+		["WEB QUERIES"],
+		webQueryRows.length ? Object.keys(webQueryRows[0]) : ["No web query records"],
+		...webQueryRows.map(row => Object.values(row)),
+	];
+	if (options.includeRawData) {
+		csvRows.push([], ["RAW OUTPUT APPENDIX"], ["Response ID", "Prompt", "Model", "Raw Output"]);
+		csvRows.push(...records.map(record => [record.id, record.promptValue, record.model, safeJson(record.rawOutput)]));
+	}
+	downloadBlob(
+		new Blob(["\uFEFF", makeCsv(csvRows)], { type: "text/csv;charset=utf-8;" }),
+		"roas-responses-report.csv",
+	);
+}
+
+
+
+==================================================
+FILE: \apps\web\src\lib\sentiment-export.ts
+==================================================
+import ExcelJS from "exceljs";
+import type { Landscape } from "@/lib/landscape";
+import type { BrandSentiment } from "@/server/analytics-core";
+import { escapeHtml, openPrintReport } from "@/lib/print-report";
+
+export interface SentimentExportOptions {
+  brandName: string;
+  data: BrandSentiment;
+  landscape: Landscape;
+  lookback: string;
+  model?: string;
+  includeRawData?: boolean;
+}
+
+type Row = Record<string, unknown>;
+const SENTIMENTS = ["positive", "neutral", "mixed", "negative"] as const;
+const label = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+const pct = (n: number | null | undefined) => n == null ? "" : `${(n * 100).toFixed(1)}%`;
+const html = (value: unknown) => escapeHtml(String(value ?? ""));
+function downloadBlob(blob: Blob, filename: string) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a"); a.href = url; a.download = filename;
+  document.body.appendChild(a); a.click(); a.remove(); window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+function csvCell(value: unknown): string {
+  const text = value == null ? "" : value instanceof Date ? value.toISOString() : typeof value === "object" ? JSON.stringify(value) : String(value);
+  return `"${text.replace(/"/g, '""')}"`;
+}
+function sentimentRows(options: SentimentExportOptions): Row[] {
+  return options.data.prompts.map(p => ({
+    Prompt: p.value || "(untitled prompt)", Tags: p.tags.join(" · "),
+    Mentions: SENTIMENTS.reduce((sum, s) => sum + p.sentiment[s], 0),
+    Score: p.sentiment.score == null ? "" : p.sentiment.score,
+    "Score (0–100)": p.sentiment.score == null ? "" : Math.round(p.sentiment.score * 100),
+    Positive: p.sentiment.positive, Neutral: p.sentiment.neutral, Mixed: p.sentiment.mixed, Negative: p.sentiment.negative,
+  }));
+}
+function modelRows(landscape: Landscape): Row[] {
+  return landscape.companies.flatMap(company => landscape.models.map(model => ({
+    Company: company.name, "Your Brand": company.isBrand ? "Yes" : "No", Model: model,
+    Sentiment: company.byModel[model]?.sentiment ?? "",
+  })));
+}
+function trendRows(landscape: Landscape): Row[] {
+  return landscape.dates.map((date, index) => {
+    const row: Row = { Date: date };
+    for (const c of landscape.companies) row[c.name] = c.series.sentiment[index] ?? "";
+    return row;
+  });
+}
+function quoteRows(options: SentimentExportOptions): Row[] {
+  return [
+    ...options.data.praise.map(q => ({ Category: "Positive", Model: q.model, Date: q.createdAt, Prompt: q.prompt, Passage: q.passage })),
+    ...options.data.mixed.map(q => ({ Category: "Mixed", Model: q.model, Date: q.createdAt, Prompt: q.prompt, Passage: q.passage })),
+    ...options.data.criticism.map(q => ({ Category: "Negative", Model: q.model, Date: q.createdAt, Prompt: q.prompt, Passage: q.passage })),
+  ];
+}
+function sections(options: SentimentExportOptions) {
+  const promptRows = sentimentRows(options);
+  const models = modelRows(options.landscape);
+  const daily = trendRows(options.landscape);
+  const quotes = quoteRows(options);
+  const brand = options.landscape.companies[0];
+  const summary: Row[] = [
+    { Metric: "Brand", Value: options.brandName }, { Metric: "Reporting period", Value: options.lookback },
+    { Metric: "AI model filter", Value: options.model || "All models" },
+    { Metric: "Overall sentiment score (0–100)", Value: brand?.totals.sentiment == null ? "" : Math.round(brand.totals.sentiment * 100) },
+    ...SENTIMENTS.map(s => ({ Metric: `${label(s)} answers`, Value: brand?.sentiments[s] ?? 0 })),
+    { Metric: "Prompts with sentiment", Value: options.data.prompts.length },
+    { Metric: "Positive examples", Value: options.data.praise.length }, { Metric: "Mixed examples", Value: options.data.mixed.length },
+    { Metric: "Negative examples", Value: options.data.criticism.length }, { Metric: "Generated", Value: new Date().toLocaleString() },
+  ];
+  return { summary, promptRows, models, daily, quotes, brand, csvSections: [
+    { title: "REPORT SUMMARY", rows: summary }, { title: "PROMPT SENTIMENT", rows: promptRows },
+    { title: "SENTIMENT BY MODEL", rows: models }, { title: "DAILY SENTIMENT TREND", rows: daily },
+    ...(options.includeRawData ? [{ title: "QUOTE APPENDIX", rows: quotes }] : []),
+  ] };
+}
+function makeCsv(parts: { title: string; rows: Row[] }[]) {
+  const out: string[] = [];
+  for (const part of parts) {
+    if (out.length) out.push("", "");
+    out.push(csvCell(part.title));
+    if (part.rows.length) {
+      const headers = Object.keys(part.rows[0]); out.push(headers.map(csvCell).join(","));
+      for (const row of part.rows) out.push(headers.map(h => csvCell(row[h])).join(","));
+    } else out.push(csvCell("No data"));
+  }
+  return `\uFEFF${out.join("\r\n")}`;
+}
+function addSheet(wb: ExcelJS.Workbook, name: string, rows: Row[]) {
+  const sheet = wb.addWorksheet(name);
+  if (!rows.length) { sheet.addRow(["No data"]); return; }
+  const headers = Object.keys(rows[0]); sheet.addRow(headers);
+  for (const row of rows) sheet.addRow(headers.map(h => row[h] ?? ""));
+  sheet.views = [{ state: "frozen", ySplit: 1 }];
+  sheet.autoFilter = { from: { row: 1, column: 1 }, to: { row: 1, column: headers.length } };
+  sheet.getRow(1).font = { bold: true, color: { argb: "FFFFFFFF" } };
+  sheet.getRow(1).fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF243447" } };
+  headers.forEach((h, i) => { sheet.getColumn(i + 1).width = Math.min(55, Math.max(14, h.length + 3)); });
+}
+function buildPdf(options: SentimentExportOptions): string {
+  const d = sections(options); const sentiments = d.brand?.sentiments;
+  const total = sentiments ? SENTIMENTS.reduce((sum, s) => sum + sentiments[s], 0) : 0;
+  const bar = SENTIMENTS.map(s => {
+    const value = sentiments?.[s] ?? 0; const width = total ? value / total * 100 : 0;
+    return `<div class="barrow"><div class="barlabel">${label(s)}</div><div class="track"><div class="fill ${s}" style="width:${width}%"></div></div><div class="barvalue">${value.toLocaleString()} (${pct(total ? value / total : 0)})</div></div>`;
+  }).join("");
+  const promptTable = d.promptRows.map(r => `<tr><td>${html(r.Prompt)}</td><td>${html(r.Tags)}</td><td>${html(r.Mentions)}</td><td>${html(r["Score (0–100)"])}</td><td>${html(r.Positive)}</td><td>${html(r.Neutral)}</td><td>${html(r.Mixed)}</td><td>${html(r.Negative)}</td></tr>`).join("");
+  const modelTable = d.models.map(r => `<tr class="${r["Your Brand"] === "Yes" ? "brand" : ""}"><td>${html(r.Company)}</td><td>${html(r.Model)}</td><td>${html(r.Sentiment)}</td></tr>`).join("");
+  const dailyTable = d.daily.map(r => `<tr><td>${html(r.Date)}</td>${options.landscape.companies.map(c => `<td>${html(r[c.name])}</td>`).join("")}</tr>`).join("");
+  const quotes = options.includeRawData ? d.quotes.map(q => `<article class="quote"><small>${html(q.Category)} · ${html(q.Model)} · ${html(q.Date)}</small><h3>${html(q.Prompt)}</h3><p>${html(q.Passage)}</p></article>`).join("") : "";
+  const appendix = options.includeRawData ? `<section><h2>Response Excerpts Appendix</h2><p class="note">Selected excerpts supplied by the sentiment dashboard. This is not a complete raw-run dump.</p>${quotes || "<p>No excerpts available.</p>"}</section>` : "";
+  return `<div class="cover"><div class="brandmark">ROAS / AI VISIBILITY</div><div class="cover-content"><small>AI SENTIMENT REPORT</small><h1>Brand Sentiment</h1><p>How AI answers describe ${html(options.brandName)} when they mention it.</p></div><div class="meta"><div><small>PERIOD</small><b>${html(options.lookback)}</b></div><div><small>MODEL</small><b>${html(options.model || "All models")}</b></div><div><small>GENERATED</small><b>${html(new Date().toLocaleString())}</b></div></div></div>
+  <section><h2>Executive Summary</h2><div class="kpis"><div><small>Overall score</small><strong>${d.brand?.totals.sentiment == null ? "—" : Math.round(d.brand.totals.sentiment * 100)}</strong></div><div><small>Prompts</small><strong>${options.data.prompts.length}</strong></div><div><small>Positive examples</small><strong>${options.data.praise.length}</strong></div><div><small>Negative examples</small><strong>${options.data.criticism.length}</strong></div></div><h3>Sentiment distribution</h3>${bar}</section>
+  <section><h2>Sentiment by Prompt</h2><table><thead><tr><th>Prompt</th><th>Tags</th><th>Mentions</th><th>Score</th><th>Positive</th><th>Neutral</th><th>Mixed</th><th>Negative</th></tr></thead><tbody>${promptTable || "<tr><td colspan='8'>No prompt sentiment data</td></tr>"}</tbody></table></section>
+  <section><h2>Sentiment by AI Model</h2><table><thead><tr><th>Company</th><th>Model</th><th>Sentiment score</th></tr></thead><tbody>${modelTable}</tbody></table></section>
+  <section><h2>Daily Sentiment Trend</h2><table><thead><tr><th>Date</th>${options.landscape.companies.map(c => `<th>${html(c.name)}</th>`).join("")}</tr></thead><tbody>${dailyTable}</tbody></table></section>${appendix}`;
+}
+const PDF_STYLES = `<style>@page{size:A4;margin:18mm}body{font-family:Arial,sans-serif;color:#182230;font-size:10pt}h1{font-size:30pt}h2{margin-top:22px;border-bottom:1px solid #dce2ea;padding-bottom:8px}h3{margin:18px 0 8px}.cover{background:#172b43;color:#fff;padding:32px;margin-bottom:24px}.brandmark{font-weight:bold;letter-spacing:2px}.cover-content{padding:30px 0}.cover-content h1{margin:10px 0}.meta,.kpis{display:flex;gap:14px;margin:16px 0}.meta>div,.kpis>div{background:#f0f4f8;color:#182230;padding:12px;flex:1;border-radius:8px}.meta small,.kpis small{display:block;color:#64748b;font-size:8pt}.kpis strong{font-size:20pt}.barrow{display:flex;align-items:center;gap:10px;margin:7px 0}.barlabel{width:65px}.track{height:14px;background:#e7edf3;flex:1;border-radius:8px;overflow:hidden}.fill{height:100%}.fill.positive{background:#009e73}.fill.neutral{background:#999999}.fill.mixed{background:#e69f00}.fill.negative{background:#d55e00}.barvalue{width:105px;text-align:right;font-size:9pt}table{width:100%;border-collapse:collapse;font-size:8.5pt}th,td{padding:6px;border-bottom:1px solid #e1e7ef;text-align:left;vertical-align:top}th{background:#edf2f7}.brand{background:#eaf3ff}.quote{padding:12px;border:1px solid #e1e7ef;border-radius:8px;margin:10px 0}.quote small,.note{color:#64748b}.quote p{white-space:pre-wrap;line-height:1.5}</style>`;
+function openPdf(options: SentimentExportOptions) { openPrintReport("Sentiment Report", PDF_STYLES + buildPdf(options)); }
+export async function exportSentimentExcel(options: SentimentExportOptions) {
+  const s = sections(options); const wb = new ExcelJS.Workbook(); wb.creator = "ROAS AI Visibility"; wb.created = new Date();
+  addSheet(wb, "Summary", s.summary); addSheet(wb, "Prompt Sentiment", s.promptRows); addSheet(wb, "Model Comparison", s.models); addSheet(wb, "Daily Trend", s.daily);
+  if (options.includeRawData) addSheet(wb, "Response Excerpts", s.quotes);
+  const buffer = await wb.xlsx.writeBuffer(); downloadBlob(new Blob([buffer], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }), "ROAS-Sentiment-Report.xlsx");
+}
+export function exportSentimentCsv(options: SentimentExportOptions) { const s = sections(options); downloadBlob(new Blob([makeCsv(s.csvSections)], { type: "text/csv;charset=utf-8;" }), "ROAS-Sentiment-Report.csv"); }
+export function exportSentimentPdf(options: SentimentExportOptions) { openPdf(options); }
+
+
+
+==================================================
+FILE: \apps\web\src\lib\share-of-voice-export.ts
+==================================================
+import ExcelJS from "exceljs";
+import type { Landscape, LandscapeMetric } from "@/lib/landscape";
+import type { ShareOfVoiceEntry, ShareOfVoiceResponse } from "@/server/analysis";
+import { escapeHtml, openPrintReport } from "@/lib/print-report";
+
+export interface ShareOfVoiceExportOptions {
+	brandName: string;
+	data: ShareOfVoiceResponse;
+	landscape: Landscape;
+	lookback: string;
+	model?: string;
+	includeRawData?: boolean;
+}
+
+type Row = Record<string, unknown>;
+
+const COLORS = ["#2563eb", "#0f766e", "#7c3aed", "#ea580c", "#0891b2", "#be123c", "#4f46e5", "#65a30d", "#9333ea", "#475569"];
+
+const pct = (value: number | null | undefined) =>
+	value == null ? "" : `${(value * 100).toFixed(1)}%`;
+
+const metricLabel: Record<LandscapeMetric, string> = {
+	visibility: "Visibility",
+	share: "Share of Voice",
+	sentiment: "Sentiment",
+	position: "Position",
+};
+
+function downloadBlob(blob: Blob, filename: string) {
+	const url = URL.createObjectURL(blob);
+	const link = document.createElement("a");
+	link.href = url;
+	link.download = filename;
+	document.body.appendChild(link);
+	link.click();
+	link.remove();
+	window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function csvCell(value: unknown): string {
+	const text = value == null ? "" : value instanceof Date ? value.toISOString() : typeof value === "object" ? JSON.stringify(value) : String(value);
+	return `"${text.replace(/"/g, '""')}"`;
+}
+
+function makeCsv(sections: { title: string; rows: unknown[][] }[]) {
+	const lines: string[] = [];
+	for (const section of sections) {
+		if (lines.length) lines.push("", "");
+		lines.push(csvCell(section.title));
+		for (const row of section.rows) lines.push(row.map(csvCell).join(","));
+	}
+	return `\uFEFF${lines.join("\r\n")}`;
+}
+
+function leaderboardRows(entries: ShareOfVoiceEntry[]): Row[] {
+	return entries.map((entry, index) => ({
+		Rank: index + 1,
+		Company: entry.name,
+		"Your Brand": entry.isBrand ? "Yes" : "No",
+		Mentions: entry.mentions,
+		"Share of Voice": entry.share,
+		"Share of Voice (%)": pct(entry.share),
+		"Prompts Appeared In": entry.prompts,
+	}));
+}
+
+function dailyRows(landscape: Landscape): Row[] {
+	return landscape.dates.flatMap((date, dateIndex) =>
+		landscape.companies.map((company) => ({
+			Date: date,
+			Company: company.name,
+			"Your Brand": company.isBrand ? "Yes" : "No",
+			"Share of Voice": company.series.share[dateIndex] ?? null,
+			"Share of Voice (%)": pct(company.series.share[dateIndex]),
+			Visibility: company.series.visibility[dateIndex] ?? null,
+			"Visibility (%)": pct(company.series.visibility[dateIndex]),
+			Sentiment: company.series.sentiment[dateIndex] ?? null,
+			Position: company.series.position[dateIndex] ?? null,
+		})),
+	);
+}
+
+function modelRows(landscape: Landscape): Row[] {
+	return landscape.companies.flatMap((company) =>
+		landscape.models.map((model) => {
+			const values = company.byModel[model];
+			return {
+				Company: company.name,
+				"Your Brand": company.isBrand ? "Yes" : "No",
+				"AI Model": model,
+				Visibility: values?.visibility ?? null,
+				"Visibility (%)": pct(values?.visibility),
+				"Share of Voice": values?.share ?? null,
+				"Share of Voice (%)": pct(values?.share),
+				Sentiment: values?.sentiment ?? null,
+				Position: values?.position ?? null,
+			};
+		}),
+	);
+}
+
+function detailedRows(options: ShareOfVoiceExportOptions): Row[] {
+	const { landscape } = options;
+	return landscape.dates.flatMap((date, dateIndex) =>
+		landscape.companies.map((company) => {
+			const share = company.series.share[dateIndex];
+			const visibility = company.series.visibility[dateIndex];
+			const sentiment = company.series.sentiment[dateIndex];
+			const position = company.series.position[dateIndex];
+			return {
+				Date: date,
+				Company: company.name,
+				"Your Brand": company.isBrand ? "Yes" : "No",
+				Share: share,
+				"Share (%)": pct(share),
+				Visibility: visibility,
+				"Visibility (%)": pct(visibility),
+				Sentiment: sentiment,
+				Position: position,
+				"AI Models Included": landscape.models.join(", "),
+			};
+		}),
+	);
+}
+
+function makeSections(options: ShareOfVoiceExportOptions) {
+	const leaders = leaderboardRows(options.data.entries);
+	const daily = dailyRows(options.landscape);
+	const models = modelRows(options.landscape);
+	const details = detailedRows(options);
+	const summary = [
+		["Metric", "Value"],
+		["Brand", options.brandName],
+		["Reporting Period", options.lookback],
+		["AI Model", options.model || "All models"],
+		["Evaluations (runs)", options.data.totalRuns],
+		["Brand Share of Voice", pct(options.data.brandShare)],
+		["Companies included", options.data.entries.length],
+		["AI models", options.landscape.models.join(", ")],
+		["Dates", options.landscape.dates.length],
+		["Generated at", new Date().toLocaleString()],
+	];
+	return {
+		leaders,
+		daily,
+		models,
+		details,
+		sections: [
+			{ title: "REPORT SUMMARY", rows: summary },
+			{ title: "SHARE OF VOICE LEADERBOARD", rows: leaders.length ? [Object.keys(leaders[0]), ...leaders.map((row) => Object.values(row))] : [["No leaderboard data"]] },
+			{ title: "DAILY SHARE OF VOICE", rows: daily.length ? [Object.keys(daily[0]), ...daily.map((row) => Object.values(row))] : [["No daily trend data"]] },
+			{ title: "AI MODEL BREAKDOWN", rows: models.length ? [Object.keys(models[0]), ...models.map((row) => Object.values(row))] : [["No model data"]] },
+			...(options.includeRawData ? [{ title: "DETAILED DATA APPENDIX (AGGREGATED)", rows: details.length ? [Object.keys(details[0]), ...details.map((row) => Object.values(row))] : [["No detailed data available"]] }] : []),
+		],
+	};
+}
+
+function addTableRows(workbook: ExcelJS.Workbook, sheetName: string, rows: Row[]) {
+	const sheet = workbook.addWorksheet(sheetName);
+	if (!rows.length) {
+		sheet.addRow(["No data available"]);
+		return;
+	}
+	const keys = [...new Set(rows.flatMap((row) => Object.keys(row)))];
+	sheet.columns = keys.map((key) => ({ header: key, key, width: Math.min(Math.max(key.length + 4, 16), 42) }));
+	sheet.addRows(rows.map((row) => Object.fromEntries(keys.map((key) => [key, row[key] ?? ""]))));
+	sheet.views = [{ state: "frozen", ySplit: 1 }];
+	sheet.autoFilter = { from: { row: 1, column: 1 }, to: { row: 1, column: keys.length } };
+	sheet.getRow(1).font = { bold: true, color: { argb: "FFFFFFFF" } };
+	sheet.getRow(1).fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF243447" } };
+}
+
+function buildPdf(options: ShareOfVoiceExportOptions): string {
+	const entries = options.data.entries;
+	const companies = options.landscape.companies;
+	const dates = options.landscape.dates;
+	const maxMentions = Math.max(1, ...entries.map((e) => e.mentions));
+	const bars = entries.map((entry, index) => `
+		<div class="bar-row">
+			<div class="bar-label">${escapeHtml(entry.name)}${entry.isBrand ? " <b>(You)</b>" : ""}</div>
+			<div class="bar-track"><div class="bar-fill ${entry.isBrand ? "brand" : ""}" style="width:${Math.max(1, entry.mentions / maxMentions * 100)}%"></div></div>
+			<div class="bar-value">${escapeHtml(pct(entry.share))}</div>
+		</div>`).join("");
+
+	const leaderboard = entries.map((entry, index) => `
+		<tr class="${entry.isBrand ? "brand-row" : ""}">
+			<td>${index + 1}</td><td>${escapeHtml(entry.name)}${entry.isBrand ? " <strong>(You)</strong>" : ""}</td>
+			<td class="number">${entry.mentions.toLocaleString()}</td><td class="number">${escapeHtml(pct(entry.share))}</td><td class="number">${entry.prompts.toLocaleString()}</td>
+		</tr>`).join("");
+
+	const trendSvg = buildTrendSvg(options.landscape);
+	const trendRows = dates.map((date, index) => `<tr><td>${escapeHtml(date)}</td>${companies.map((company) => `<td class="number">${escapeHtml(pct(company.series.share[index]))}</td>`).join("")}</tr>`).join("");
+	const modelRowsHtml = companies.flatMap((company) => options.landscape.models.map((model) => {
+		const values = company.byModel[model];
+		return `<tr class="${company.isBrand ? "brand-row" : ""}"><td>${escapeHtml(company.name)}</td><td>${escapeHtml(model)}</td><td class="number">${escapeHtml(pct(values?.share))}</td><td class="number">${escapeHtml(pct(values?.visibility))}</td><td class="number">${escapeHtml(values?.sentiment)}</td><td class="number">${escapeHtml(values?.position)}</td></tr>`;
+	})).join("");
+
+	const detailedAppendixRows = detailedRows(options).map((row) => `
+		<tr><td>${escapeHtml(row.Date)}</td><td>${escapeHtml(row.Company)}</td><td class="number">${escapeHtml(row["Share (%)"])}</td><td class="number">${escapeHtml(row["Visibility (%)"])}</td><td class="number">${escapeHtml(row.Sentiment)}</td><td class="number">${escapeHtml(row.Position)}</td></tr>`).join("");
+	const appendix = options.includeRawData ? `
+		<section class="report-section">
+			<h2>Detailed Data Appendix (Aggregated)</h2>
+			<p class="note">This appendix contains date-by-company analytics carried by the dashboard. It does not contain individual AI response text or raw prompt-run records.</p>
+			<table><thead><tr><th>Date</th><th>Company</th><th>Share</th><th>Visibility</th><th>Sentiment</th><th>Position</th></tr></thead>
+			<tbody>${detailedAppendixRows || "<tr><td colspan='6'>No detail available</td></tr>"}</tbody></table>
+		</section>` : "";
+
+	return `
+		<section class="cover">
+			<div class="brandmark">ROAS <span>/</span> AI VISIBILITY</div>
+			<div class="cover-content"><div class="eyebrow">COMPETITIVE INTELLIGENCE REPORT</div>
+			<h1>Share of<br/>Voice</h1><div class="rule"></div><h2>${escapeHtml(options.brandName)}</h2>
+			<p>How AI engines mention your brand compared with tracked competitors.</p></div>
+			<div class="cover-meta"><div><small>REPORTING PERIOD</small><b>${escapeHtml(options.lookback)}</b></div><div><small>AI MODEL</small><b>${escapeHtml(options.model || "All models")}</b></div><div><small>RUNS</small><b>${options.data.totalRuns.toLocaleString()}</b></div><div><small>GENERATED</small><b>${escapeHtml(new Date().toLocaleString())}</b></div></div>
+		</section>
+		<section class="report-section">
+			<div class="eyebrow">01 / EXECUTIVE SUMMARY</div><h1>Share of Voice at a glance</h1>
+			<div class="kpis"><div><small>Your Share of Voice</small><strong>${escapeHtml(pct(options.data.brandShare))}</strong></div><div><small>Evaluations</small><strong>${options.data.totalRuns.toLocaleString()}</strong></div><div><small>Companies</small><strong>${entries.length.toLocaleString()}</strong></div><div><small>AI Models</small><strong>${options.landscape.models.length.toLocaleString()}</strong></div></div>
+			<div class="chart-card"><h2>Share comparison</h2><p class="note">Share is the portion of tracked brand and competitor mentions represented by each company.</p>${bars}</div>
+			<h2>Share of Voice Leaderboard</h2><table><thead><tr><th>Rank</th><th>Company</th><th class="number">Mentions</th><th class="number">Share</th><th class="number">Prompts</th></tr></thead><tbody>${leaderboard || "<tr><td colspan='5'>No data</td></tr>"}</tbody></table>
+		</section>
+		<section class="report-section">
+			<div class="eyebrow">02 / PERFORMANCE TRENDS</div><h1>Share of Voice over time</h1><p class="note">Daily trend across the reporting window for the brand and tracked competitors.</p><div class="chart-card">${trendSvg}</div>
+			<h2>Daily Share of Voice values</h2><table><thead><tr><th>Date</th>${companies.map((company) => `<th class="number">${escapeHtml(company.name)}</th>`).join("")}</tr></thead><tbody>${trendRows}</tbody></table>
+		</section>
+		<section class="report-section">
+			<div class="eyebrow">03 / AI MODEL ANALYSIS</div><h1>Share by model</h1><table><thead><tr><th>Company</th><th>AI Model</th><th class="number">Share</th><th class="number">Visibility</th><th class="number">Sentiment</th><th class="number">Position</th></tr></thead><tbody>${modelRowsHtml}</tbody></table>
+		</section>
+		${appendix}
+		<style>
+			:root{--navy:#101b33;--ink:#182338;--muted:#64748b;--line:#e2e8f0;--surface:#f8fafc;--blue:#2563eb}
+			*{box-sizing:border-box}body{font:10px/1.5 Arial,sans-serif;color:var(--ink);margin:0;background:#fff}
+			h1{font-size:28px;line-height:1.15;color:var(--navy);margin:8px 0 18px}h2{font-size:15px;color:var(--navy);margin:22px 0 10px}
+			.cover{min-height:190mm;padding:22mm 20mm 18mm;display:flex;flex-direction:column;justify-content:space-between;color:#fff;background:linear-gradient(135deg,#0b1428,#1b3158);page-break-after:always}
+			.brandmark{font-size:15px;font-weight:800;letter-spacing:2px}.brandmark span{color:#60a5fa}
+			.cover-content{margin:20mm 0}.eyebrow{font-size:9px;font-weight:bold;letter-spacing:2px;color:#3b82f6;margin-bottom:8px}
+			.cover h1{font-size:45px;color:#fff;margin:10px 0 20px}.cover h2{color:#fff;font-size:20px;margin:0}.cover p{color:#cbd5e1;font-size:12px}
+			.rule{width:55px;height:4px;background:#60a5fa;margin:20px 0}.cover-meta{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;border-top:1px solid #ffffff40;padding-top:15px}
+			.cover-meta small{display:block;color:#aebdd2;font-size:7px;letter-spacing:1px}.cover-meta b{display:block;color:#fff;font-size:9px}
+			.report-section{padding:4mm 0 8mm;page-break-after:always}.report-section:last-child{page-break-after:auto}
+			.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:18px 0}.kpis div,.chart-card{border:1px solid var(--line);border-radius:8px;padding:14px}
+			.kpis small{display:block;color:var(--muted);font-size:8px}.kpis strong{display:block;color:var(--navy);font-size:24px;margin-top:5px}
+			.chart-card{margin:12px 0;break-inside:avoid}.note{color:var(--muted);font-size:9px}
+			.bar-row{display:grid;grid-template-columns:140px 1fr 55px;gap:10px;align-items:center;margin:9px 0}
+			.bar-label{overflow-wrap:anywhere}.bar-track{height:10px;background:#edf2f7;border-radius:10px;overflow:hidden}.bar-fill{height:100%;background:#7c9ee8;border-radius:10px}.bar-fill.brand{background:#2563eb}.bar-value{text-align:right;font-weight:bold}
+			table{width:100%;border-collapse:collapse;margin:10px 0 18px;font-size:8px}th{background:#edf2f8;text-align:left;color:#334155}th,td{padding:6px 7px;border-bottom:1px solid var(--line)}.number{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}.brand-row{background:#eff6ff}.brand-row td{font-weight:600}
+			svg{width:100%;height:auto;display:block}.legend{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}.legend-item{font-size:8px;color:#475569}.legend-dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:4px}
+			@media screen{body{max-width:1120px;margin:24px auto;padding:24px;box-shadow:0 5px 35px #0f172a20}.cover{min-height:700px}}
+			@page{size:A4 landscape;margin:12mm 13mm 14mm}@page:first{margin:0}
+			@media print{body{margin:0;padding:0;max-width:none}.cover{height:210mm;min-height:210mm;width:297mm;margin:0}}
+		</style>
+	`;
+}
+
+function buildTrendSvg(landscape: Landscape): string {
+	const { dates, companies } = landscape;
+	const width = 900, height = 320, left = 50, right = 20, top = 20, bottom = 40;
+	const chartW = width - left - right, chartH = height - top - bottom;
+	const values = companies.flatMap((company) => company.series.share.filter((v): v is number => v != null));
+	if (!dates.length || !values.length) return `<p class="note">No trend data available.</p>`;
+	const max = Math.max(0.001, ...values);
+	const x = (i: number) => left + (dates.length <= 1 ? chartW / 2 : i / (dates.length - 1) * chartW);
+	const y = (v: number) => top + chartH - (v / max) * chartH;
+	const grid = [0, 0.5, 1].map((fraction) => {
+		const yy = top + chartH * fraction;
+		return `<line x1="${left}" y1="${yy}" x2="${width - right}" y2="${yy}" stroke="#e2e8f0" stroke-width="1"/>`;
+	}).join("");
+	const lines = companies.map((company, index) => {
+		const pts = company.series.share.map((value, i) => value == null ? null : `${x(i)},${y(value)}`).filter((point): point is string => point !== null).join(" ");
+		if (!pts) return "";
+		return `<polyline points="${pts}" fill="none" stroke="${COLORS[index % COLORS.length]}" stroke-width="${company.isBrand ? 3.5 : 2}" stroke-linejoin="round" stroke-linecap="round" opacity="${company.isBrand ? 1 : .7}"/>`;
+	}).join("");
+	const legend = companies.map((company, index) => `<span class="legend-item"><i class="legend-dot" style="background:${COLORS[index % COLORS.length]}"></i>${escapeHtml(company.name)}</span>`).join("");
+	return `<svg viewBox="0 0 ${width} ${height}" role="img" aria-label="Share of Voice trend">${grid}${lines}<text x="${left}" y="${height-10}" fill="#64748b" font-size="11">${escapeHtml(dates[0])}</text><text x="${width-right}" y="${height-10}" text-anchor="end" fill="#64748b" font-size="11">${escapeHtml(dates[dates.length-1])}</text></svg><div class="legend">${legend}</div>`;
+}
+
+export async function exportShareOfVoiceExcel(options: ShareOfVoiceExportOptions) {
+	const workbook = new ExcelJS.Workbook();
+	workbook.creator = "ROAS AI Visibility";
+	workbook.created = new Date();
+	const sections = makeSections(options);
+
+	const summarySheet = workbook.addWorksheet("Summary");
+	summarySheet.addRows(sections.sections[0].rows);
+	summarySheet.getColumn(1).width = 30;
+	summarySheet.getColumn(2).width = 45;
+	summarySheet.getRow(1).font = { bold: true, size: 16 };
+
+	addTableRows(workbook, "Leaderboard", sections.leaders);
+	addTableRows(workbook, "Daily Share", sections.daily);
+	addTableRows(workbook, "AI Models", sections.models);
+	if (options.includeRawData) addTableRows(workbook, "Detailed Data", sections.details);
+
+	const buffer = await workbook.xlsx.writeBuffer();
+	downloadBlob(new Blob([buffer], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }), "ROAS-Share-of-Voice-Report.xlsx");
+}
+
+export function exportShareOfVoiceCsv(options: ShareOfVoiceExportOptions) {
+	const sections = makeSections(options).sections;
+	downloadBlob(new Blob([makeCsv(sections)], { type: "text/csv;charset=utf-8;" }), "ROAS-Share-of-Voice-Report.csv");
+}
+
+export function exportShareOfVoicePdf(options: ShareOfVoiceExportOptions) {
+	openPrintReport("Share of Voice Report", buildPdf(options));
+}
+
+
+
+==================================================
+FILE: \apps\web\src\lib\visibility-export.ts
+==================================================
+
+import ExcelJS from "exceljs";
+import type { BatchChartDataResponse } from "@/server/visibility";
+import { escapeHtml, openPrintReport } from "@/lib/print-report";
+
+export interface VisibilityPrompt {
+	id: string;
+	value: string;
+	enabled: boolean;
+	createdAt: Date | string;
+	totalRuns: number;
+	brandMentionRate: number;
+	competitorMentionRate: number;
+	averageWeightedMentions: number;
+	hasVisibilityData: boolean;
+	lastRunAt: Date | string | null;
+	firstEvaluatedAt: Date | string | null;
+	tags: string[];
+}
+
+export interface VisibilityRawRun {
+	[key: string]: unknown;
+}
+
+export interface VisibilityExportOptions {
+	brandName: string;
+	prompts: VisibilityPrompt[];
+	totalPrompts: number;
+	availableTags: string[];
+	chartData: BatchChartDataResponse;
+	lookback: string;
+	model?: string;
+	search?: string;
+	tags?: string[];
+	country?: string;
+	market?: string;
+	includeRawData?: boolean;
+	rawRuns?: VisibilityRawRun[];
+}
+
+type ReportRow = Record<string, unknown>;
+
+function downloadBlob(blob: Blob, filename: string) {
+	const url = URL.createObjectURL(blob);
+	const anchor = document.createElement("a");
+
+	anchor.href = url;
+	anchor.download = filename;
+	document.body.appendChild(anchor);
+	anchor.click();
+	anchor.remove();
+
+	setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function csvCell(value: unknown): string {
+	const text =
+		value == null
+			? ""
+			: value instanceof Date
+				? value.toISOString()
+				: typeof value === "object"
+					? JSON.stringify(value)
+					: String(value);
+
+	return `"${text.replace(/"/g, '""')}"`;
+}
+
+function makeCsv(rows: unknown[][]): string {
+	return rows.map((row) => row.map(csvCell).join(",")).join("\r\n");
+}
+
+function toReportRows(options: VisibilityExportOptions) {
+	const promptRows: ReportRow[] = options.prompts.map((prompt) => ({
+		"Prompt ID": prompt.id,
+		Prompt: prompt.value,
+		Status: prompt.enabled ? "Enabled" : "Disabled",
+		"Total Runs": prompt.totalRuns,
+		"Brand Mention Rate (%)": prompt.brandMentionRate,
+		"Competitor Mention Rate (%)": prompt.competitorMentionRate,
+		"Average Weighted Mentions": prompt.averageWeightedMentions,
+		"Has Visibility Data": prompt.hasVisibilityData,
+		Tags: prompt.tags.join(", "),
+		"First Evaluated": prompt.firstEvaluatedAt,
+		"Last Run": prompt.lastRunAt,
+	}));
+
+	const dailyRows: ReportRow[] = options.chartData.chartData.map((point) => ({
+		...point,
+	}));
+
+	const competitorRows: ReportRow[] = options.chartData.competitors.map(
+		(competitor) => ({
+			"Competitor ID": competitor.id,
+			"Competitor Name": competitor.name,
+		}),
+	);
+
+	return { promptRows, dailyRows, competitorRows };
+}
+
+function reportMetadata(options: VisibilityExportOptions) {
+	return [
+		["Brand", options.brandName],
+		["Reporting Period", options.lookback],
+		["Model", options.model || "All Models"],
+		["Country", options.country || "All Countries"],
+		["Market", options.market || "All Markets"],
+		["Search", options.search || "None"],
+		["Selected Tags", options.tags?.join(", ") || "All Tags"],
+		["Total Prompts", options.totalPrompts],
+		["Prompts in Report", options.prompts.length],
+		["Generated At", new Date().toISOString()],
+	];
+}
+
+function addRowsToSheet(
+	workbook: ExcelJS.Workbook,
+	name: string,
+	rows: ReportRow[],
+) {
+	const sheet = workbook.addWorksheet(name);
+
+	if (rows.length === 0) {
+		sheet.addRow(["No data available"]);
+		return;
+	}
+
+	const keys = [...new Set(rows.flatMap((row) => Object.keys(row)))];
+
+	sheet.columns = keys.map((key) => ({
+		header: key,
+		key,
+		width: Math.min(Math.max(key.length + 5, 18), 50),
+	}));
+
+	sheet.addRows(
+		rows.map((row) =>
+			Object.fromEntries(keys.map((key) => [key, row[key] ?? ""])),
+		),
+	);
+
+	sheet.views = [{ state: "frozen", ySplit: 1 }];
+	sheet.autoFilter = {
+		from: { row: 1, column: 1 },
+		to: { row: 1, column: keys.length },
+	};
+
+	sheet.getRow(1).font = { bold: true };
+}
+
+function htmlTable(title: string, rows: ReportRow[]): string {
+	if (rows.length === 0) {
+		return `<h2>${escapeHtml(title)}</h2><p>No data available.</p>`;
+	}
+
+	const keys = [...new Set(rows.flatMap((row) => Object.keys(row)))];
+
+	return `
+		<h2>${escapeHtml(title)}</h2>
+		<table>
+			<thead>
+				<tr>${keys.map((key) => `<th>${escapeHtml(key)}</th>`).join("")}</tr>
+			</thead>
+			<tbody>
+				${rows
+					.map(
+						(row) => `
+							<tr>
+								${keys
+									.map((key) => `<td>${escapeHtml(row[key])}</td>`)
+									.join("")}
+							</tr>
+						`,
+					)
+					.join("")}
+			</tbody>
+		</table>
+	`;
+}
+
+function buildPdfHtml(options: VisibilityExportOptions): string {
+	const { promptRows, dailyRows, competitorRows } = toReportRows(options);
+
+	const metadata = reportMetadata(options)
+		.map(
+			([label, value]) =>
+				`<tr><th>${escapeHtml(label)}</th><td>${escapeHtml(value)}</td></tr>`,
+		)
+		.join("");
+
+	const rawSection =
+		options.includeRawData && options.rawRuns
+			? htmlTable("Raw Prompt Runs", options.rawRuns)
+			: "";
+
+	return `
+		<div class="report">
+			<h1>Visibility Report</h1>
+			<table class="metadata"><tbody>${metadata}</tbody></table>
+			${htmlTable("Prompt Performance", promptRows)}
+			${htmlTable("Daily Visibility", dailyRows)}
+			${htmlTable("Competitors", competitorRows)}
+			${rawSection}
+		</div>
+		<style>
+			body { font-family: Arial, sans-serif; color: #222; }
+			.report { padding: 20px; }
+			h1 { font-size: 24px; margin-bottom: 20px; }
+			h2 { font-size: 17px; margin-top: 28px; }
+			table { width: 100%; border-collapse: collapse; margin: 12px 0 24px; }
+			th, td { border: 1px solid #ddd; padding: 7px; text-align: left; font-size: 10px; }
+			th { background: #f3f4f6; }
+			.metadata th { width: 180px; }
+			tr { page-break-inside: avoid; }
+			@media print {
+				body { margin: 0; }
+				h2 { page-break-after: avoid; }
+			}
+		</style>
+	`;
+}
+
+export async function exportVisibilityExcel(options: VisibilityExportOptions) {
+	const workbook = new ExcelJS.Workbook();
+	workbook.creator = "ROAS AI Visibility";
+	workbook.created = new Date();
+
+	const { promptRows, dailyRows, competitorRows } = toReportRows(options);
+
+	const summary = workbook.addWorksheet("Visibility Summary");
+	summary.addRows([["VISIBILITY REPORT"], ...reportMetadata(options)]);
+	summary.getColumn(1).width = 25;
+	summary.getColumn(2).width = 45;
+	summary.getRow(1).font = { bold: true, size: 16 };
+
+	addRowsToSheet(workbook, "Prompt Performance", promptRows);
+	addRowsToSheet(workbook, "Daily Visibility", dailyRows);
+	addRowsToSheet(workbook, "Competitors", competitorRows);
+
+	if (options.includeRawData) {
+		addRowsToSheet(workbook, "Raw Prompt Runs", options.rawRuns ?? []);
+	}
+
+	const buffer = await workbook.xlsx.writeBuffer();
+
+	downloadBlob(
+		new Blob([buffer], {
+			type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+		}),
+		"visibility-report.xlsx",
+	);
+}
+
+export function exportVisibilityCsv(options: VisibilityExportOptions) {
+	const { promptRows, dailyRows, competitorRows } = toReportRows(options);
+
+	const rows: unknown[][] = [
+		["VISIBILITY REPORT"],
+		...reportMetadata(options),
+		[],
+		["PROMPT PERFORMANCE"],
+		promptRows.length > 0
+			? Object.keys(promptRows[0])
+			: ["No prompt data"],
+		...promptRows.map((row) => Object.values(row)),
+		[],
+		["DAILY VISIBILITY"],
+		dailyRows.length > 0 ? Object.keys(dailyRows[0]) : ["No daily data"],
+		...dailyRows.map((row) => Object.values(row)),
+		[],
+		["COMPETITORS"],
+		competitorRows.length > 0
+			? Object.keys(competitorRows[0])
+			: ["No competitor data"],
+		...competitorRows.map((row) => Object.values(row)),
+	];
+
+	if (options.includeRawData) {
+		const rawRuns = options.rawRuns ?? [];
+		rows.push(
+			[],
+			["RAW PROMPT RUNS"],
+			...(rawRuns.length > 0
+				? [
+						[...new Set(rawRuns.flatMap((row) => Object.keys(row)))],
+						...rawRuns.map((row) => Object.values(row)),
+					]
+				: [["No raw prompt runs available"]]),
+		);
+	}
+
+	downloadBlob(
+		new Blob(["\uFEFF", makeCsv(rows)], {
+			type: "text/csv;charset=utf-8;",
+		}),
+		"visibility-report.csv",
+	);
+}
+
+export function exportVisibilityPdf(options: VisibilityExportOptions) {
+	openPrintReport("Visibility Report", buildPdfHtml(options));
+}
+
+
+
+==================================================
+FILE: \apps\web\src\routes\api\v1\brands\$brandId\opportunities.ts
+==================================================
+/**
+ * No POST to regenerate: producing a report spends provider budget with nothing
+ * metering it per call. Elmo decides when one is stale.
+ */
+import { createFileRoute } from "@tanstack/react-router";
+import { createApiHandler, withMethodGuard } from "@/lib/api/handler";
+import { requireBrandInScope } from "@/lib/api/scope";
+import { publishedOpportunities } from "@/server/opportunities-core";
+
+export const Route = createFileRoute("/api/v1/brands/$brandId/opportunities")({
+	server: {
+		handlers: withMethodGuard({
+			GET: createApiHandler({
+				scopes: ["read"],
+				handle: async ({ params, auth }) => {
+					const brand = await requireBrandInScope(auth, params.brandId);
+					return publishedOpportunities(brand.id);
+				},
+			}),
+		}),
+	},
+});
+
+
+
+==================================================
+FILE: \apps\web\src\routes\client\_portal\opportunities.tsx
+==================================================
+import { createFileRoute } from "@tanstack/react-router";
+import { pageHead } from "@/lib/route-head";
+import { OpportunitiesPage } from "@/components/dashboard-pages/opportunities-page";
+
+export const Route = createFileRoute("/client/_portal/opportunities")({
+	head: pageHead({ title: "Opportunities" }),
+	component: OpportunitiesPage,
+});
+
+
+
+==================================================
+FILE: \apps\web\src\routes\_authed\app\org\$org\brand\$brand\opportunities.tsx
+==================================================
+import { createFileRoute } from "@tanstack/react-router";
+import { OpportunitiesPage } from "@/components/dashboard-pages/opportunities-page";
+import { pageHead } from "@/lib/route-head";
+
+export const Route = createFileRoute("/_authed/app/org/$org/brand/$brand/opportunities")({
+	staticData: { crumb: "Opportunities" },
+	head: pageHead({ description: "AI-generated opportunities to earn more AI citations." }),
+	component: OpportunitiesPage,
+});
+
+
+
+==================================================
+FILE: \apps\web\src\server\dashboard.ts
+==================================================
+import { createServerFn } from "@tanstack/react-start";
+import { z } from "zod";
+import { requireBrandReader } from "@/server/brand-reader.server";
+import { brandOf, LANDSCAPE_METRICS, type Landscape, type LandscapeMetric } from "@/lib/landscape";
+import { lookbackSchema } from "@/lib/lookback";
+import { getMentionTotals } from "@/lib/rollup-read";
+import { getCompetitiveLandscape } from "@/server/analytics-core";
+import { resolveBrandWindow } from "@/server/brand-window";
+import { resolveRequestedLocation } from "@/server/country-filter";
+import { resolveFilteredPrompts } from "@/server/prompt-resolution";
+
+export interface OverviewCard {
+	/** The latest plotted point, so the number matches the right end of the card's line. */
+	value: number | null;
+	/** From the first plotted point of the period to the last; null with fewer than two. */
+	change: number | null;
+	series: { date: string; value: number | null }[];
+}
+
+export interface DashboardSummaryResponse {
+	totalPrompts: number;
+	totalRuns: number;
+	lastUpdatedAt: string | null;
+	/** Shares are fractions of 1; position is an average place, 1 being named first. */
+	cards: Record<LandscapeMetric, OverviewCard>;
+	landscape: Landscape;
+}
+
+function card(series: OverviewCard["series"]): OverviewCard {
+	const plotted = series.filter((point) => point.value !== null);
+	const first = plotted[0]?.value ?? null;
+	const last = plotted.at(-1)?.value ?? null;
+	return {
+		value: last,
+		change: plotted.length > 1 && first !== null && last !== null ? last - first : null,
+		series,
+	};
+}
+
+export const getDashboardSummaryFn = createServerFn({ method: "GET" })
+	.validator(
+		z.object({
+			brandId: z.string(),
+			lookback: lookbackSchema.default("1m"),
+			model: z.string().optional(),
+			country: z.string().optional(),
+			market: z.string().optional(),
+			tags: z.string().optional(),
+			timezone: z.string().default("UTC"),
+		}),
+	)
+	.handler(async ({ data }): Promise<DashboardSummaryResponse> => {
+		await requireBrandReader(data.brandId);
+
+		const country = await resolveRequestedLocation(data.brandId, data);
+		const { timezone, fromDateStr, toDateStr } = await resolveBrandWindow(data.brandId, data.lookback, data.timezone, {
+			country,
+		});
+		const window = { from: fromDateStr, to: toDateStr, timezone };
+		const filters = { model: data.model, tags: data.tags, country };
+		const prompts = resolveFilteredPrompts(data.brandId, { tags: data.tags });
+		const [landscape, promptCount, totals] = await Promise.all([
+			getCompetitiveLandscape(data.brandId, window, filters),
+			prompts.then((p) => p.length),
+			prompts.then((p) =>
+				p.length === 0
+					? null
+					: getMentionTotals({
+							...window,
+							brandId: data.brandId,
+							promptIds: p.map((x) => x.id),
+							model: data.model,
+							country,
+						}),
+			),
+		]);
+		// Every card is the brand's own line in the landscape, so each matches its row and its page.
+		const brand = brandOf(landscape);
+		const cards = Object.fromEntries(
+			LANDSCAPE_METRICS.map((metric) => [
+				metric,
+				card(landscape.dates.map((date, i) => ({ date, value: brand.series[metric][i] }))),
+			]),
+		) as DashboardSummaryResponse["cards"];
+
+		return {
+			totalPrompts: promptCount,
+			totalRuns: totals?.runs ?? 0,
+			lastUpdatedAt: totals?.last_run_at ?? null,
+			cards,
+			landscape,
+		};
+	});
+
+
+
+==================================================
+FILE: \apps\web\src\server\opportunities-core.ts
+==================================================
+/**
+ * A whitelist on purpose: the stored `report` column is model output, and
+ * returning it whole would make whatever the generator wrote part of this
+ * contract.
+ */
+import type { CitedPage, ReportOpportunity } from "./opportunities";
+import { resolveOpportunities } from "./opportunities";
+
+/** So a caller never has to tell "none" from "not enough data yet". */
+type OpportunitiesStatus = "ready" | "insufficient-data";
+
+interface PublishedOpportunity {
+	category: ReportOpportunity["category"];
+	title: string;
+	why: string;
+	relatedPrompts: Array<{ text: string; promptId: string | null }>;
+	yourCitations: CitedPage[];
+	competitorCitations: CitedPage[];
+}
+
+export interface PublishedOpportunities {
+	brandId: string;
+	status: OpportunitiesStatus;
+	generatedAt: string | null;
+	model: string | null;
+	summary: string[];
+	opportunities: PublishedOpportunity[];
+	risks: string[];
+}
+
+export async function publishedOpportunities(brandId: string): Promise<PublishedOpportunities> {
+	const result = await resolveOpportunities(brandId, "UTC");
+	const opportunities = result.report?.opportunities ?? [];
+
+	return {
+		brandId,
+		status: opportunities.length > 0 ? "ready" : "insufficient-data",
+		generatedAt: result.lastEvaluatedAt,
+		model: result.model,
+		summary: result.report?.summary ?? [],
+		opportunities: opportunities.map((item) => ({
+			category: item.category,
+			title: item.title,
+			why: item.why,
+			relatedPrompts: (item.relatedPrompts ?? []).map((prompt) => ({
+				text: prompt.text,
+				promptId: prompt.promptId,
+			})),
+			yourCitations: item.yourCitations ?? [],
+			competitorCitations: item.competitorCitations ?? [],
+		})),
+		risks: result.report?.risks ?? [],
+	};
+}
+
+
+
+==================================================
+FILE: \apps\web\src\server\opportunities-fn.ts
+==================================================
+/**
+ * Its own module so the client graph resolves only this wrapper: a server
+ * function's body is stripped on the way to the browser, and the pipeline behind
+ * it never has to be browser-safe.
+ */
+import { createServerFn } from "@tanstack/react-start";
+import { marketById } from "@workspace/lib/markets";
+import { z } from "zod";
+import { requireBrandReader } from "@/server/brand-reader.server";
+import { resolveRequestedLocation } from "@/server/country-filter";
+import { type OpportunitiesResponse, resolveOpportunities } from "@/server/opportunities";
+
+export const getOpportunitiesFn = createServerFn({ method: "GET" })
+	.validator(
+		z.object({
+			brandId: z.string(),
+			timezone: z.string().default("UTC"),
+			country: z.string().optional(),
+			market: z.string().optional(),
+		}),
+	)
+	.handler(async ({ data }): Promise<OpportunitiesResponse> => {
+		const reader = await requireBrandReader(data.brandId);
+		const location = await resolveRequestedLocation(data.brandId, data);
+		const market = Array.isArray(location) ? (marketById(data.market)?.id ?? null) : null;
+		// A client's page view reads the stored report; only a member's can start a new one.
+		return await resolveOpportunities(data.brandId, data.timezone, location, market, {
+			generate: reader.kind === "member",
+		});
+	});
+
+
+
+==================================================
+FILE: \apps\web\src\server\opportunities.ts
+==================================================
+/**
+ * AI-generated Opportunities.
+ *
+ * We assemble a compact, deterministic digest of the brand's tracked
+ * AI-visibility data (overall + per-platform visibility, per-prompt standing vs
+ * the leading competitor over 7d + 30d with tags + citation difficulty, and the
+ * citation landscape), then make a SINGLE structured LLM completion — no web
+ * search, no agent loop — to turn it into categorized opportunities (Creation /
+ * Existing content / Outreach / Social), each with a plain-language "why". The
+ * server then attaches each opportunity's related prompts (resolved to IDs) and
+ * its cited pages split into the brand's vs competitors' — the page renders that.
+ *
+ * Provider selection reuses the same config as onboarding / prompt-idea
+ * generation (`runStructuredCompletionPrompt` → `resolveResearchProvider`, which
+ * honors ONBOARDING_LLM_TARGET / the preference order). Reports are persisted to
+ * the brand_opportunities table (append-only) and served as-is until the latest
+ * is older than REFRESH_AFTER_DAYS, so a normal page load doesn't trigger an LLM call.
+ */
+
+import { type CitationCategory, extractDomain } from "@workspace/lib/citations/domain-categories";
+import { categorizeDomain } from "@workspace/lib/citations/domain-lists";
+import { db } from "@workspace/lib/db/db";
+import { brandOpportunities, brands, competitors } from "@workspace/lib/db/schema";
+import { runStructuredCompletionPrompt } from "@workspace/lib/onboarding";
+import { and, desc, eq, sql } from "drizzle-orm";
+import { z } from "zod";
+import type { CountryScope } from "@/lib/analytics-sql";
+import { opportunitiesLocationKey } from "@/lib/country-filter";
+import { isBrandedPrompt } from "@/lib/prompt-tags";
+import {
+	getPerPromptCitationPages,
+	getPerPromptDailyCitationDomains,
+	getPerPromptDailyCompetitors,
+	getPerPromptRunStats,
+	getRunsByModel,
+	type PerPromptDailyCompetitorRow,
+	type PerPromptRunStats,
+} from "@/lib/rollup-read";
+import { resolveLookbackRange, resolveTimezone } from "@/lib/timezone-utils";
+import { computeVolatility, type DailyDomainCount, stabilityScore } from "@/lib/visibility-stats";
+import { resolveFilteredPrompts } from "@/server/prompt-resolution";
+
+/** First occurrence of each entry, by whatever `key` identifies it. */
+function distinctBy<T>(items: T[], key: (item: T) => string): T[] {
+	const seen = new Set<string>();
+	return items.filter((item) => {
+		const id = key(item);
+		if (seen.has(id)) return false;
+		seen.add(id);
+		return true;
+	});
+}
+
+const normalizeText = (text: string) => text.trim().toLowerCase();
+
+export function withoutRepeats(report: OpportunitiesReport): OpportunitiesReport {
+	return {
+		...report,
+		summary: distinctBy(report.summary, normalizeText),
+		risks: distinctBy(report.risks, normalizeText),
+		opportunities: distinctBy(report.opportunities, (o) => normalizeText(o.title)).map((o) => ({
+			...o,
+			relatedPrompts: distinctBy(o.relatedPrompts, (p) => normalizeText(p.text)),
+			yourCitations: distinctBy(o.yourCitations, (c) => c.url),
+			competitorCitations: distinctBy(o.competitorCitations, (c) => c.url),
+		})),
+	};
+}
+
+const CATEGORIES = ["creation", "existing-content", "outreach", "social"] as const;
+
+const OpportunitySchema = z.object({
+	category: z
+		.enum(CATEGORIES)
+		.describe(
+			"Which workstream this belongs to: creation (net-new content to publish or earn — comparisons, guides, 'best of' angles for topics the brand is absent on), existing-content (a page already getting cited that's slipping, or could win the mention with a refresh), outreach (earn a placement on a third-party site assistants cite — review platforms, editorial roundups), social (show up in the community conversations assistants pull from — Reddit, YouTube, forums).",
+		),
+
+	priority: z
+		.number()
+		.int()
+		.min(1)
+		.max(12)
+		.describe(
+			"Unique global priority ranking from 1 to 12. Priority 1 is the highest-impact opportunity. Rank using competitive gap, citation evidence, opportunity difficulty, and likely business impact. Never assign the same priority twice.",
+		),
+
+	title: z
+		.string()
+		.describe(
+			'Short, specific, action-oriented — name the concrete surface or angle, not a metric. e.g. "Get into PCMag\'s best-CRM roundup" or "Answer the recurring r/CRM \'which CRM\' threads".',
+		),
+
+	why: z
+		.string()
+		.describe(
+			"One or two tight sentences, in plain language a marketer who has never used this tool will understand, on WHY this is worth doing — the motivation and the payoff. You may include one concrete stat from the data if it strengthens the case (and say what it measures). Do NOT propose on-page specifics you can't verify — you cannot see page contents, so never say things like 'add an FAQ / schema / H2s'. Don't restate long page titles (the UI lists the cited pages).",
+		),
+
+	relatedPrompts: z
+		.array(z.string())
+		.describe("The tracked prompts (verbatim, exactly as written in the data) this helps. May be empty."),
+});
+
+const opportunitiesSchema = z.object({
+	summary: z
+		.array(z.string())
+		.describe(
+			"3-5 bullets, ONE short sentence each (≈20 words max): where the brand is being out-cited by competitors, where AI sources its answers, and the through-line of the plan. Do NOT restate the brand's overall or per-platform visibility, and do NOT define what a metric means — the user already has dedicated Overview and Visibility pages for those.",
+		),
+	opportunities: z
+		.array(OpportunitySchema)
+		.describe("8-12 prioritized opportunities spread across the categories the data supports, highest impact first."),
+	risks: z
+		.array(z.string())
+		.describe("2-4 very concise caveats (one short sentence each): hard-to-win areas, or tactics to avoid."),
+}).superRefine((report, ctx) => {
+	const priorities = report.opportunities.map((o) => o.priority);
+	const seen = new Set<number>();
+
+	priorities.forEach((priority, index) => {
+		if (seen.has(priority)) {
+			ctx.addIssue({
+				code: z.ZodIssueCode.custom,
+				path: ["opportunities", index, "priority"],
+				message: `Priority ${priority} is duplicated.`,
+			});
+		}
+
+		seen.add(priority);
+	});
+});
+
+/** Raw LLM output. The server enriches it before returning (see OpportunitiesReport). */
+type RawReport = z.infer<typeof opportunitiesSchema>;
+
+export interface ReportPrompt {
+	text: string;
+	/** Resolved tracked-prompt id for deep-linking, or null if it didn't match. */
+	promptId: string | null;
+}
+export interface CitedPage {
+	title: string | null;
+	domain: string;
+	url: string;
+}
+export interface ReportOpportunity extends Omit<RawReport["opportunities"][number], "relatedPrompts"> {
+	relatedPrompts: ReportPrompt[];
+	/** Cited pages on the brand's own domains, for the prompts this opportunity targets. */
+	yourCitations: CitedPage[];
+	/** Cited pages on competitor domains, for the prompts this opportunity targets. */
+	competitorCitations: CitedPage[];
+}
+export interface OpportunitiesReport extends Omit<RawReport, "opportunities"> {
+	opportunities: ReportOpportunity[];
+	/** Set when the report was built for one configured country. Absent means unscoped. */
+	country?: string;
+	/** Set when the report was built for one market. Absent on country and unscoped reports. */
+	market?: string;
+}
+
+type OpportunitiesReason = "insufficient-data" | "not-generated" | null;
+export interface OpportunitiesResponse {
+	report: OpportunitiesReport | null;
+	reason: OpportunitiesReason;
+	generatedFor: { brandName: string } | null;
+	lastEvaluatedAt: string | null;
+	model: string | null;
+}
+
+const GUIDANCE = `You are an AI-visibility (AEO) strategist advising a content/marketing team that does NOT know how this tool computes its numbers. From the brand's tracked answer data, produce a prioritized, practical set of opportunities to get the brand cited more often in AI assistant answers (ChatGPT, Perplexity, Google AI, Claude, Copilot).
+
+HOW TO READ THE DATA BELOW (define these for the reader whenever you reference them):
+- "Visibility" / "named in X%" — the share of an assistant's answers (or of all answers) to the tracked prompts that mention the brand. Higher is better. This is NOT share-of-voice.
+- Per prompt, "you X% · top rival Y%" — the share of that prompt's answers that name you vs the single most-cited competitor.
+- "difficulty" (wide-open / contested / locked-in) — how much the cited sources rotate for that prompt: wide-open = sources change often (easier to break in), locked-in = the same sources win every time.
+- "[tags]" after a prompt — its topic tags, for grouping.
+- "cited via" — the third-party domains those answers are built from.
+When you cite a number in an opportunity's "why", say what it measures in plain terms. Do NOT spend summary space defining metrics or restating the brand's overall or per-platform visibility — the user already has dedicated Overview and Visibility pages for those.
+
+Sort every opportunity into one of four categories:
+- creation — net-new content to publish or earn: comparisons / "dupe" / "alternatives" angles, category guides, "best of" pieces for topics the brand is absent on.
+- existing-content — a page already getting cited that's slipping, or could win the mention with a refresh.
+- outreach — earn a placement on a third-party site assistants cite: independent review platforms and editorial "best of" roundups.
+- social — show up in the community conversations assistants pull from: Reddit, YouTube, forums, Q&A.
+
+PRIORITIZATION:
+- Every opportunity must have a unique priority number from 1 to 12.
+- Priority 1 is the highest-impact opportunity.
+- Rank opportunities globally across categories.
+- Consider the competitive gap, existing citation evidence, citation difficulty, and likely business impact.
+- Prioritize actionable opportunities supported by actual tracked data.
+
+Assistants lean far more on independent third-party surfaces (reviews, roundups, comparisons, community) than on a brand's own site, so most opportunities should earn third-party presence; net-new owned content is worth it when a topic is clearly under-served.
+
+Per-assistant sourcing (background only, to help you pick the right surfaces — do not output a per-assistant section):
+- ChatGPT — Bing-backed; weights domain authority and freshness; leans on Wikipedia, Reddit, and major media.
+- Perplexity — favors curated authoritative domains and publicly accessible reports; rewards recency.
+- Google AI / Gemini — lean on the Knowledge Graph and established editorial/retail authority.
+- Copilot — Bing-backed; rewards LinkedIn and GitHub presence.
+- Claude — Brave-backed; selective, favors fact-dense, well-sourced pages.
+
+Hard rules — keep every recommendation realistic for a content/marketing team:
+- ETHICAL: never suggest creating or editing the brand's own Wikipedia/encyclopedia entry (conflict-of-interest, against policy), and never suggest fake, incentivized, or undisclosed reviews, astroturfing, sock-puppets, or any coordinated inauthentic activity — assistants increasingly detect and penalize these.
+- AFFORDABLE: prefer low-to-moderate-cost actions a content marketer can run — creating content, pitching editors for inclusion in existing roundups, authentic community participation, normal review drives. Do NOT make the primary action something expensive or specialist (clinical/lab testing, hiring experts, hosting expert AMAs, large paid sponsorships, PR retainers).
+- VERIFIABLE: you do not see the contents of any page, so never recommend on-page specifics like adding an FAQ, schema, or headings. Recommend earning or creating presence, not editing internals you can't inspect.
+- GROUNDED & SPECIFIC: tie every opportunity to the brand's actual data, and name the concrete surface (an actual site, roundup, community, or comparison angle) — never a vague "query cluster". Prefer surfaces where competitors are already cited but the brand is not. Never recommend a competitor-owned domain.
+- Queries marked "*" are branded (contain the brand name); unbranded category queries are where net-new visibility is won, so weight them higher.`;
+
+const TASK = `Using ONLY the data above, return the structured output:
+- summary: 3-5 bullets, one short sentence each — the competitive gaps, where AI sources its answers, and the through-line of the plan. Don't restate overall/per-platform visibility or define metrics.
+- opportunities: 8-12 prioritized opportunities (highest impact first), each sorted into a category, with a plain-language "why" (the motivation, for a non-expert) and the tracked prompts it helps (verbatim).
+- priority: Assign each opportunity a unique integer from 1 to 12. Priority 1 means the highest-impact action. Rank globally across all categories, not separately within each category. Consider competitive gaps, citation evidence, difficulty and likely business impact.
+- categories: Spread opportunities across the categories the data supports — don't force all four.
+- risks: 2-4 short caveats (hard-to-win areas or tactics to avoid).`;
+
+const TOP_PROMPTS = 30;
+const pct = (v: number) => Math.round(v * 100);
+
+/** Citation volatility (stability 0..100) → a plain difficulty label. Low
+ * stability = sources rotate = wide open; high = entrenched = locked in. */
+function difficultyLabel(stability: number | null): "wide-open" | "contested" | "locked-in" | "n/a" {
+	if (stability === null) return "n/a";
+	if (stability < 40) return "wide-open";
+	if (stability < 70) return "contested";
+	return "locked-in";
+}
+
+/** Map a tracked model id to its assistant/platform family for the digest. */
+function modelToPlatform(model: string): string {
+	const m = model.toLowerCase();
+	if (m.includes("claude")) return "Claude";
+	if (m.includes("gemini") || m.includes("google")) return "Gemini";
+	if (m.includes("sonar") || m.includes("perplex")) return "Perplexity";
+	if (m.includes("copilot")) return "Copilot";
+	if (m.startsWith("gpt") || m.startsWith("o1") || m.startsWith("o3") || m.startsWith("o4") || m.includes("chatgpt"))
+		return "ChatGPT";
+	return model;
+}
+
+/** Top competitor (by mentions) per prompt, with rate = mentions / runs. */
+function topCompetitorByPrompt(
+	rows: PerPromptDailyCompetitorRow[],
+	runsByPrompt: Map<string, PerPromptRunStats>,
+): Map<string, { name: string; rate: number }> {
+	const byPrompt = new Map<string, Map<string, number>>();
+	for (const r of rows) {
+		let m = byPrompt.get(r.prompt_id);
+		if (!m) {
+			m = new Map();
+			byPrompt.set(r.prompt_id, m);
+		}
+		m.set(r.competitor, (m.get(r.competitor) ?? 0) + Number(r.runs));
+	}
+	const out = new Map<string, { name: string; rate: number }>();
+	for (const [pid, m] of byPrompt) {
+		let best = { name: "", count: 0 };
+		for (const [name, count] of m) if (count > best.count) best = { name, count };
+		const runs = runsByPrompt.get(pid)?.runs ?? 0;
+		out.set(pid, { name: best.name, rate: runs > 0 ? Math.min(1, best.count / runs) : 0 });
+	}
+	return out;
+}
+
+// Four places is the precision the digest ranks prompts and prints rates at.
+function brandMentionRates(stats: PerPromptRunStats[]): Map<string, number> {
+	return new Map(
+		stats.map((row) => [
+			row.prompt_id,
+			row.runs > 0 ? Math.round((row.brand_mentioned_runs * 10_000) / row.runs) / 10_000 : 0,
+		]),
+	);
+}
+
+type CitationOwner = "brand" | "competitor" | "other";
+interface DigestCitation extends CitedPage {
+	owner: CitationOwner;
+	count: number;
+}
+
+interface Digest {
+	text: string;
+	brandName: string;
+	prompts: { id: string; value: string }[];
+	/** Per prompt, its cited pages tagged by owner — for the per-opportunity drill-downs. */
+	citationsByPrompt: Map<string, DigestCitation[]>;
+}
+
+async function loadDigestData(
+	brandId: string,
+	timezone: string,
+	promptIds: string[],
+	windows: { r30: { fromDateStr: string; toDateStr: string }; r7: { fromDateStr: string; toDateStr: string } },
+	country: CountryScope,
+) {
+	const scopeOf = (window: { fromDateStr: string; toDateStr: string }) => ({
+		brandId,
+		from: window.fromDateStr,
+		to: window.toDateStr,
+		timezone,
+		promptIds,
+		country,
+	});
+	const s30 = scopeOf(windows.r30);
+	const s7 = scopeOf(windows.r7);
+	const [brandRows, competitorRows, run30, comp30, daily30, pages30, run7, comp7, byModel] = await Promise.all([
+		db
+			.select({ name: brands.name, website: brands.website, additionalDomains: brands.additionalDomains })
+			.from(brands)
+			.where(eq(brands.id, brandId))
+			.limit(1),
+		db
+			.select({ name: competitors.name, domains: competitors.domains })
+			.from(competitors)
+			.where(eq(competitors.brandId, brandId)),
+		getPerPromptRunStats(s30),
+		getPerPromptDailyCompetitors(s30),
+		getPerPromptDailyCitationDomains(s30),
+		getPerPromptCitationPages(s30),
+		getPerPromptRunStats(s7),
+		getPerPromptDailyCompetitors(s7),
+		getRunsByModel(s30),
+	]);
+	return { brandRows, competitorRows, run30, comp30, daily30, pages30, run7, comp7, byModel };
+}
+
+function resolveOwnership(
+	brand: { website: string | null; additionalDomains: string[] | null } | undefined,
+	competitorRows: { domains: string[] | null }[],
+) {
+	const brandDomains = new Set(
+		[extractDomain(brand?.website || ""), ...(brand?.additionalDomains || []).map(extractDomain)].filter(Boolean),
+	);
+	const competitorDomains = new Set(
+		competitorRows.flatMap((c) => (c.domains || []).map(extractDomain)).filter(Boolean),
+	);
+	const catOf = (domain: string) => categorizeDomain(domain, brandDomains, competitorDomains);
+	const ownerOf = (domain: string): CitationOwner => {
+		const category = catOf(domain);
+		if (category === "brand" || category === "competitor") return category;
+		return "other";
+	};
+	return { catOf, ownerOf };
+}
+
+/** How many of a prompt's non-brand citation domains the digest line names. */
+const MAX_CITED_VIA_DOMAINS = 3;
+
+const TOP_THIRD_PARTY_DOMAINS = 10;
+const TOP_COMMUNITY_DOMAINS = 5;
+const TOP_COMPETITOR_PAGES = 8;
+
+function groupByPrompt<Row extends { prompt_id: string }, T>(rows: Row[], project: (row: Row) => T): Map<string, T[]> {
+	const byPrompt = new Map<string, T[]>();
+	for (const row of rows) {
+		const list = byPrompt.get(row.prompt_id) ?? [];
+		list.push(project(row));
+		byPrompt.set(row.prompt_id, list);
+	}
+	return byPrompt;
+}
+
+function promptDigestLine(facts: {
+	rank: number;
+	text: string;
+	branded: boolean;
+	tags: string[];
+	brand30: number;
+	brand7: number;
+	leader30: { name: string; rate: number };
+	leader7: { name: string; rate: number };
+	difficulty: string;
+	citedVia: string[];
+}): string {
+	const leader = facts.leader30.name
+		? `${facts.leader30.name} ${pct(facts.leader30.rate)}% (7d ${pct(facts.leader7.rate)}%)`
+		: "no competitor cited";
+	const tags = facts.tags.length ? ` [${facts.tags.join(", ")}]` : "";
+	const citedVia = facts.citedVia.length ? facts.citedVia.join(", ") : "no citations yet";
+	return `${facts.rank}. ${facts.branded ? "*" : ""}"${facts.text}"${tags} — you ${pct(facts.brand30)}% (7d ${pct(facts.brand7)}%), top rival ${leader}, difficulty ${facts.difficulty}; cited via: ${citedVia}`;
+}
+
+function summarizeCitationLandscape(
+	pages: { domain: string; title: string | null; count: number }[],
+	catOf: (domain: string) => CitationCategory,
+) {
+	const byDomain = new Map<string, { count: number; title: string | null; cat: CitationCategory }>();
+	const mix = { brand: 0, competitor: 0, community: 0, thirdParty: 0 };
+	for (const row of pages) {
+		const cat = catOf(row.domain);
+		const current = byDomain.get(row.domain);
+		if (current) current.count += row.count;
+		else byDomain.set(row.domain, { count: row.count, title: row.title, cat });
+		if (cat === "brand") mix.brand += row.count;
+		else if (cat === "competitor") mix.competitor += row.count;
+		else if (cat === "social") mix.community += row.count;
+		else mix.thirdParty += row.count;
+	}
+
+	const entries = [...byDomain.entries()].map(([domain, value]) => ({ domain, ...value }));
+	const topWhere = (limit: number, keep: (cat: CitationCategory) => boolean) =>
+		entries
+			.filter((entry) => keep(entry.cat))
+			.sort((a, b) => b.count - a.count)
+			.slice(0, limit);
+
+	return {
+		mix,
+		totalCites: mix.brand + mix.competitor + mix.community + mix.thirdParty || 1,
+		thirdPartyTop: topWhere(
+			TOP_THIRD_PARTY_DOMAINS,
+			(cat) => cat !== "brand" && cat !== "competitor" && cat !== "social",
+		),
+		communityTop: topWhere(TOP_COMMUNITY_DOMAINS, (cat) => cat === "social"),
+		competitorPages: topWhere(TOP_COMPETITOR_PAGES, (cat) => cat === "competitor"),
+	};
+}
+
+function summarizePlatformVisibility(byModel: { model: string; runs: number; brand_mentioned_runs: number }[]) {
+	const byPlatform = new Map<string, { runs: number; mentioned: number }>();
+	let allRuns = 0;
+	let allMentioned = 0;
+	for (const row of byModel) {
+		if (row.runs <= 0) continue;
+		allRuns += row.runs;
+		allMentioned += row.brand_mentioned_runs;
+		const platform = modelToPlatform(row.model);
+		const current = byPlatform.get(platform) ?? { runs: 0, mentioned: 0 };
+		current.runs += row.runs;
+		current.mentioned += row.brand_mentioned_runs;
+		byPlatform.set(platform, current);
+	}
+	return {
+		platformLines: [...byPlatform.entries()].map(([platform, v]) => `${platform} ${pct(v.mentioned / v.runs)}%`),
+		overallVis: allRuns > 0 ? allMentioned / allRuns : 0,
+	};
+}
+
+/** Assemble the deterministic digest text + the structured bits the server needs
+ * to enrich the LLM output. Returns null if there isn't enough data. */
+async function buildDigest(brandId: string, timezoneParam: string, country: CountryScope): Promise<Digest | null> {
+	const timezone = resolveTimezone(timezoneParam);
+	const r30 = resolveLookbackRange("1m", timezone);
+	const r7 = resolveLookbackRange("1w", timezone);
+
+	const prompts = await resolveFilteredPrompts(brandId, {});
+	if (prompts.length === 0) return null;
+	const promptIds = prompts.map((p) => p.id);
+	const isBranded = new Map(prompts.map((p) => [p.id, isBrandedPrompt(p)]));
+	const promptText = new Map(prompts.map((p) => [p.id, p.value]));
+	const tagsByPrompt = new Map(prompts.map((p) => [p.id, p.tags ?? []]));
+
+	const { brandRows, competitorRows, run30, comp30, daily30, pages30, run7, comp7, byModel } = await loadDigestData(
+		brandId,
+		timezone,
+		promptIds,
+		{ r30, r7 },
+		country,
+	);
+
+	const totalRuns = run30.reduce((s, r) => s + r.runs, 0);
+	if (totalRuns === 0) return null;
+
+	const brandName = brandRows[0]?.name ?? "the brand";
+	const { catOf, ownerOf } = resolveOwnership(brandRows[0], competitorRows);
+
+	const run30By = new Map(run30.map((r) => [r.prompt_id, r]));
+	const run7By = new Map(run7.map((r) => [r.prompt_id, r]));
+	const brand30By = brandMentionRates(run30);
+	const brand7By = brandMentionRates(run7);
+	const leader30 = topCompetitorByPrompt(comp30, run30By);
+	const leader7 = topCompetitorByPrompt(comp7, run7By);
+
+	const dailyByPrompt = groupByPrompt(daily30, (row) => ({
+		date: String(row.date),
+		domain: row.domain,
+		count: Number(row.count),
+	}));
+
+	// Per-prompt cited pages (URL-level), tagged by owner — powers both the
+	// "cited via" digest line and the per-opportunity drill-downs.
+	const citationsByPrompt = groupByPrompt(
+		pages30.filter((row) => row.url),
+		(row): DigestCitation => ({
+			title: row.title,
+			domain: row.domain,
+			url: row.url as string,
+			count: row.count,
+			owner: ownerOf(row.domain),
+		}),
+	);
+
+	// Rank prompts by the gap to the leading competitor (30d); branded flagged.
+	const ranked = promptIds
+		.map((pid) => {
+			const brand30 = brand30By.get(pid) ?? 0;
+			const l30 = leader30.get(pid) ?? { name: "", rate: 0 };
+			return { pid, gap: l30.rate - brand30 };
+		})
+		.sort((a, b) => b.gap - a.gap)
+		.slice(0, TOP_PROMPTS);
+
+	const queryLines = ranked.map(({ pid }, i) =>
+		promptDigestLine({
+			rank: i + 1,
+			text: promptText.get(pid) ?? "",
+			branded: isBranded.get(pid) ?? false,
+			tags: tagsByPrompt.get(pid) ?? [],
+			brand30: brand30By.get(pid) ?? 0,
+			brand7: brand7By.get(pid) ?? 0,
+			leader30: leader30.get(pid) ?? { name: "", rate: 0 },
+			leader7: leader7.get(pid) ?? { name: "", rate: 0 },
+			difficulty: difficultyLabel(stabilityScore(computeVolatility(dailyByPrompt.get(pid) ?? []).weightedVolatility)),
+			citedVia: [
+				...new Set((citationsByPrompt.get(pid) ?? []).filter((c) => c.owner !== "brand").map((c) => c.domain)),
+			].slice(0, MAX_CITED_VIA_DOMAINS),
+		}),
+	);
+
+	const { mix, totalCites, thirdPartyTop, communityTop, competitorPages } = summarizeCitationLandscape(pages30, catOf);
+	const { platformLines, overallVis } = summarizePlatformVisibility(byModel);
+	const brandedCount = [...isBranded.values()].filter(Boolean).length;
+
+	const fmtDomain = (e: { domain: string; title: string | null }) =>
+		e.title ? `${e.domain} ("${e.title}")` : e.domain;
+
+	const text = [
+		`BRAND: ${brandName}`,
+		`COMPETITORS TRACKED: ${competitorRows.map((c) => c.name).join(", ") || "none"}`,
+		`WINDOWS: 30 days (primary) with 7-day figures in parentheses for momentum.`,
+		``,
+		`OVERALL (30d): ${promptIds.length} tracked prompts (${brandedCount} branded); the brand is named in ${pct(overallVis)}% of all answers (overall visibility); ${competitorRows.length} competitors tracked.`,
+		`PER-PLATFORM VISIBILITY (share of each assistant's answers, across tracked prompts, that name the brand; 30d): ${platformLines.join(" · ") || "no data"}`,
+		``,
+		`PROMPTS (top ${ranked.length} of ${promptIds.length} by gap to the leading competitor; "*" = branded; "[...]" = topic tags):`,
+		...queryLines,
+		``,
+		`CITATION LANDSCAPE (where answers to these prompts are sourced, 30d):`,
+		`- Source mix: third-party ${pct(mix.thirdParty / totalCites)}%, competitor-owned ${pct(mix.competitor / totalCites)}%, community ${pct(mix.community / totalCites)}%, brand-owned ${pct(mix.brand / totalCites)}%.`,
+		`- Independent third-party domains most cited: ${thirdPartyTop.map(fmtDomain).join("; ") || "none"}`,
+		`- Community sources most cited: ${communityTop.map(fmtDomain).join("; ") || "none"}`,
+		`- Competitor-owned pages cited (you cannot get listed on these — for context only): ${competitorPages.map(fmtDomain).join("; ") || "none"}`,
+	].join("\n");
+
+	return { text, brandName, prompts: prompts.map((p) => ({ id: p.id, value: p.value })), citationsByPrompt };
+}
+
+/** From an opportunity's related prompt IDs, gather its cited pages (deduped by
+ * URL) split into the brand's own vs competitors'. */
+function citationsForPrompts(
+	promptIds: string[],
+	citationsByPrompt: Map<string, DigestCitation[]>,
+): { yourCitations: CitedPage[]; competitorCitations: CitedPage[] } {
+	const seen = new Set<string>();
+	const yours: DigestCitation[] = [];
+	const comp: DigestCitation[] = [];
+	for (const pid of promptIds) {
+		for (const c of citationsByPrompt.get(pid) ?? []) {
+			if (seen.has(c.url)) continue;
+			seen.add(c.url);
+			if (c.owner === "brand") yours.push(c);
+			else if (c.owner === "competitor") comp.push(c);
+		}
+	}
+	const byCount = (a: DigestCitation, b: DigestCitation) => b.count - a.count;
+	const strip = ({ title, domain, url }: DigestCitation): CitedPage => ({ title, domain, url });
+	return {
+		yourCitations: yours.sort(byCount).slice(0, 8).map(strip),
+		competitorCitations: comp.sort(byCount).slice(0, 8).map(strip),
+	};
+}
+
+/** Regenerate at most this often; stored generations newer than this are served
+ * from cache. Surfaced as "Refreshed weekly" on the page — kept a touch under 7 days. */
+const REFRESH_AFTER_DAYS = 6;
+const MAX_GENERATION_ATTEMPTS = 3;
+
+/** Resolve the LLM output's prompt strings to tracked IDs (for deep-linking) and
+ * attach each opportunity's cited pages split into the brand's vs competitors'. */
+function enrichReport(raw: RawReport, digest: Digest): OpportunitiesReport {
+	const idByText = new Map(digest.prompts.map((p) => [p.value.trim().toLowerCase(), p.id]));
+
+	return withoutRepeats({
+		...raw,
+		opportunities: raw.opportunities.map((o) => {
+			const relatedPrompts: ReportPrompt[] = o.relatedPrompts.map((text) => ({
+				text,
+				promptId: idByText.get(normalizeText(text)) ?? null,
+			}));
+			const ids = relatedPrompts.map((p) => p.promptId).filter((id): id is string => id !== null);
+			return { ...o, relatedPrompts, ...citationsForPrompts(ids, digest.citationsByPrompt) };
+		}),
+	});
+}
+
+/** Generate the report, retrying until the model's output satisfies the schema.
+ * Returns the validated report plus the model id that produced it. */
+async function generateValidReport(prompt: string): Promise<{ report: RawReport; model: string | null } | null> {
+	for (let attempt = 1; attempt <= MAX_GENERATION_ATTEMPTS; attempt++) {
+		try {
+			const result = await runStructuredCompletionPrompt(prompt, opportunitiesSchema);
+			const parsed = opportunitiesSchema.safeParse(result.object);
+			if (parsed.success) return { report: parsed.data, model: result.modelVersion ?? null };
+			console.warn(`[opportunities] schema mismatch (attempt ${attempt}/${MAX_GENERATION_ATTEMPTS})`);
+		} catch (err) {
+			console.warn(`[opportunities] generation error (attempt ${attempt}/${MAX_GENERATION_ATTEMPTS}):`, err);
+		}
+	}
+	return null;
+}
+
+function persistedReport(
+	report: OpportunitiesReport,
+	country: CountryScope,
+	market: string | null,
+): OpportunitiesReport {
+	if (market) return { ...report, market };
+	if (typeof country === "string") return { ...report, country };
+	return report;
+}
+
+/**
+ * Generation is inline and synchronous — there is no queue, so a caller either
+ * gets the current report or waits for the one it just caused. The freshness
+ * gate is what bounds the spend. A caller that must not cause one passes
+ * `generate: false` and is served whatever was last stored, however old.
+ */
+export async function resolveOpportunities(
+	brandId: string,
+	timezone = "UTC",
+	country: CountryScope = null,
+	market: string | null = null,
+	{ generate = true }: { generate?: boolean } = {},
+): Promise<OpportunitiesResponse> {
+	const locationKey = opportunitiesLocationKey(country, market);
+	const [latest] = await db
+		.select()
+		.from(brandOpportunities)
+		.where(
+			and(
+				eq(brandOpportunities.brandId, brandId),
+				sql`coalesce(${brandOpportunities.report}->>'country', '') = ${locationKey.country}`,
+				sql`coalesce(${brandOpportunities.report}->>'market', '') = ${locationKey.market}`,
+			),
+		)
+		.orderBy(desc(brandOpportunities.createdAt))
+		.limit(1);
+	const lastEvaluatedAt = latest?.createdAt.toISOString() ?? null;
+	const servedModel = latest?.model ?? null;
+	const isFresh = latest && Date.now() - new Date(latest.createdAt).getTime() < REFRESH_AFTER_DAYS * 86_400_000;
+	const serveStored = () => ({
+		report: withoutRepeats(latest.report as OpportunitiesReport),
+		reason: null,
+		generatedFor: null,
+		lastEvaluatedAt,
+		model: servedModel,
+	});
+	if (latest && (isFresh || !generate)) return serveStored();
+	if (!generate) return { report: null, reason: "not-generated", generatedFor: null, lastEvaluatedAt, model: null };
+
+	const digest = await buildDigest(brandId, timezone, country);
+	if (!digest) {
+		if (latest) return serveStored();
+		return { report: null, reason: "insufficient-data", generatedFor: null, lastEvaluatedAt, model: null };
+	}
+
+	const prompt = `${GUIDANCE}\n\n=== BRAND DATA ===\n${digest.text}\n\n=== TASK ===\n${TASK}`;
+	const generated = await generateValidReport(prompt);
+	if (!generated) {
+		// No schema-valid report; serve the last good one if there is one.
+		if (latest) return serveStored();
+		throw new Error("Failed to generate a valid opportunities report");
+	}
+
+	const enriched = enrichReport(generated.report, digest);
+	const report = persistedReport(enriched, country, market);
+	const [savedReport] = await db
+		.insert(brandOpportunities)
+		.values({ brandId, report, model: generated.model })
+		.returning({ createdAt: brandOpportunities.createdAt });
+
+	return {
+		report,
+		reason: null,
+		generatedFor: { brandName: digest.brandName },
+		lastEvaluatedAt: savedReport?.createdAt.toISOString() ?? null,
+		model: generated.model,
+	};
+}
+
+
+
+==================================================
+FILE: \apps\web\src\server\__tests__\opportunities-client.test.ts
+==================================================
+/**
+ * Clients must read a stored Opportunities report and must never start a new
+ * generation. Members keep the existing generate path.
+ */
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const state = vi.hoisted(() => ({
+	reader: { kind: "client" as "client" | "member", clientId: "client-1", userId: "user-1" },
+	calls: [] as Array<{ brandId: string; generate?: boolean }>,
+	handler: null as null | ((args: { data: { brandId: string; timezone?: string; country?: string; market?: string } }) => Promise<unknown>),
+}));
+
+vi.mock("@tanstack/react-start", () => ({
+	createServerFn: () => ({
+		validator: () => ({
+			handler: (fn: typeof state.handler) => {
+				state.handler = fn;
+				return fn;
+			},
+		}),
+	}),
+}));
+
+vi.mock("@/server/brand-reader.server", () => ({
+	requireBrandReader: async () =>
+		state.reader.kind === "client"
+			? { kind: "client", clientId: state.reader.clientId }
+			: { kind: "member", userId: state.reader.userId },
+}));
+
+vi.mock("@/server/country-filter", () => ({
+	resolveRequestedLocation: async () => null,
+}));
+
+vi.mock("@workspace/lib/markets", () => ({
+	marketById: () => undefined,
+}));
+
+vi.mock("@/server/opportunities", () => ({
+	resolveOpportunities: async (
+		brandId: string,
+		_tz: string,
+		_country: unknown,
+		_market: unknown,
+		options?: { generate?: boolean },
+	) => {
+		state.calls.push({ brandId, generate: options?.generate });
+		return {
+			report: options?.generate === false ? null : { summary: "fresh" },
+			reason: options?.generate === false ? "not-generated" : null,
+			generatedFor: null,
+			lastEvaluatedAt: null,
+			model: null,
+		};
+	},
+}));
+
+await import("@/server/opportunities-fn");
+
+beforeEach(() => {
+	state.reader = { kind: "client", clientId: "client-1", userId: "user-1" };
+	state.calls = [];
+});
+
+describe("getOpportunitiesFn", () => {
+	it("does not generate a report for a client", async () => {
+		const result = await state.handler!({ data: { brandId: "default", timezone: "UTC" } });
+		expect(state.calls).toEqual([{ brandId: "default", generate: false }]);
+		expect(result).toMatchObject({ reason: "not-generated", report: null });
+	});
+
+	it("still allows a member to generate", async () => {
+		state.reader = { kind: "member", clientId: "client-1", userId: "user-1" };
+		const result = await state.handler!({ data: { brandId: "default", timezone: "UTC" } });
+		expect(state.calls).toEqual([{ brandId: "default", generate: true }]);
+		expect(result).toMatchObject({ reason: null, report: { summary: "fresh" } });
+	});
+});
+
+
+
+==================================================
+FILE: \apps\web\src\server\__tests__\opportunities-dedupe.test.ts
+==================================================
+import { describe, expect, it } from "vitest";
+import { type OpportunitiesReport, withoutRepeats } from "@/server/opportunities";
+
+function opportunity(
+	title: string,
+	overrides: Partial<OpportunitiesReport["opportunities"][number]> = {},
+) {
+	return {
+		category: "creation" as const,
+		priority: 1,
+		title,
+		why: "because",
+		relatedPrompts: [],
+		yourCitations: [],
+		competitorCitations: [],
+		...overrides,
+	};
+}
+function report(overrides: Partial<OpportunitiesReport> = {}): OpportunitiesReport {
+	return { summary: [], risks: [], opportunities: [], ...overrides };
+}
+
+/**
+ * Every list the report renders is keyed by its own content, so two entries
+ * that read the same would collide. Nothing constrains the model from
+ * repeating itself, and stored reports predate this being enforced.
+ */
+describe("withoutRepeats", () => {
+	it("keeps the first of two identical summary bullets", () => {
+		const result = withoutRepeats(report({ summary: ["Competitors out-cite you", "Competitors out-cite you"] }));
+		expect(result.summary).toEqual(["Competitors out-cite you"]);
+	});
+
+	it("treats entries differing only in case or padding as the same", () => {
+		const result = withoutRepeats(report({ risks: ["Hard to win", "  hard to win  "] }));
+		expect(result.risks).toEqual(["Hard to win"]);
+	});
+
+	it("keeps the first of two opportunities with the same title", () => {
+		const result = withoutRepeats(
+			report({ opportunities: [opportunity("Get into the roundup"), opportunity("get into the roundup")] }),
+		);
+		expect(result.opportunities.map((o) => o.title)).toEqual(["Get into the roundup"]);
+	});
+
+	it("de-duplicates a repeated prompt and citation within an opportunity", () => {
+		const page = { title: "T", domain: "d.com", url: "https://d.com/a" };
+		const result = withoutRepeats(
+			report({
+				opportunities: [
+					opportunity("One", {
+						relatedPrompts: [
+							{ text: "best crm", promptId: "p1" },
+							{ text: "best crm", promptId: "p1" },
+						],
+						yourCitations: [page, page],
+						competitorCitations: [page, page],
+					}),
+				],
+			}),
+		);
+		const [only] = result.opportunities;
+		expect(only.relatedPrompts).toHaveLength(1);
+		expect(only.yourCitations).toHaveLength(1);
+		expect(only.competitorCitations).toHaveLength(1);
+	});
+
+	it("leaves entries that genuinely differ alone", () => {
+		const result = withoutRepeats(report({ summary: ["a", "b", "c"] }));
+		expect(result.summary).toEqual(["a", "b", "c"]);
+	});
+});
+
+
+
+==================================================
+FILE: \apps\web\src\stories\chart-export-preview.stories.tsx
+==================================================
+import type { Meta } from "@storybook/react";
+import { DEFAULT_CHART_COLORS } from "@workspace/config/constants";
+import { ChartExportPreview, type ChartExportPreviewProps } from "@/components/chart-export-preview";
+import { type ClientConfig, setMockClientConfig } from "./_mocks/config-client";
+import { MockRouteContextProvider, setMockRouteContext } from "./_mocks/tanstack-router";
+
+const mockBrand = {
+	id: "brand-1",
+	name: "Acme Corp",
+	website: "https://acme.com",
+	enabled: true,
+	onboarded: true,
+	createdAt: new Date().toISOString(),
+	updatedAt: new Date().toISOString(),
+};
+
+const mockCompetitors = [
+	{
+		id: "comp-1",
+		name: "Competitor Alpha",
+		domain: "alpha.com",
+		brandId: "brand-1",
+		createdAt: new Date().toISOString(),
+		updatedAt: new Date().toISOString(),
+	},
+	{
+		id: "comp-2",
+		name: "Competitor Beta",
+		domain: "beta.com",
+		brandId: "brand-1",
+		createdAt: new Date().toISOString(),
+		updatedAt: new Date().toISOString(),
+	},
+	{
+		id: "comp-3",
+		name: "Competitor Gamma",
+		domain: "gamma.com",
+		brandId: "brand-1",
+		createdAt: new Date().toISOString(),
+		updatedAt: new Date().toISOString(),
+	},
+];
+
+function generateChartData(days: number) {
+	const data: Array<{ date: string; [key: string]: number | string | null }> = [];
+	const now = new Date();
+	let seed = 42;
+	const random = () => {
+		seed = (seed * 16807) % 2147483647;
+		return (seed - 1) / 2147483646;
+	};
+	for (let i = days - 1; i >= 0; i--) {
+		const date = new Date(now);
+		date.setDate(date.getDate() - i);
+		data.push({
+			date: date.toISOString().split("T")[0],
+			"brand-1": Math.round(random() * 40 + 45),
+			"comp-1": Math.round(random() * 30 + 25),
+			"comp-2": Math.round(random() * 25 + 15),
+			"comp-3": Math.round(random() * 20 + 5),
+		});
+	}
+	return data;
+}
+
+const defaultClientConfig: ClientConfig = {
+	mode: "local",
+	features: { readOnly: false, showOptimizeButton: false, canCreateBrands: true },
+	branding: { name: "Elmo", chartColors: DEFAULT_CHART_COLORS },
+	analytics: {},
+};
+
+function setupMocks() {
+	setMockClientConfig(defaultClientConfig);
+	setMockRouteContext({ clientConfig: defaultClientConfig });
+}
+
+function Section({ label, children }: { label: string; children: React.ReactNode }) {
+	return (
+		<div className="space-y-2">
+			<h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">{label}</h3>
+			<div className="border border-gray-200 inline-block">{children}</div>
+		</div>
+	);
+}
+
+function ExportPreview(props: ChartExportPreviewProps) {
+	return (
+		<MockRouteContextProvider value={{ clientConfig: defaultClientConfig }}>
+			<ChartExportPreview {...props} />
+		</MockRouteContextProvider>
+	);
+}
+
+export default {
+	title: "Chart Export Preview",
+} satisfies Meta;
+
+export const ElmoDefault = () => {
+	setupMocks();
+	const data = generateChartData(30);
+	const branding = { isWhitelabel: false, chartColors: DEFAULT_CHART_COLORS };
+
+	return (
+		<MockRouteContextProvider value={{ clientConfig: defaultClientConfig }}>
+			<div className="p-6 space-y-8">
+				<Section label="Default (Elmo) — standard prompt">
+					<ExportPreview
+						promptName="What are the best running shoes for marathon training?"
+						visibility={80}
+						data={data}
+						lookback="1m"
+						brand={mockBrand}
+						competitors={mockCompetitors}
+						branding={branding}
+					/>
+				</Section>
+
+				<Section label="Default (Elmo) — long prompt name (should truncate)">
+					<ExportPreview
+						promptName="What are the best running shoes for long distance marathon training on trails and roads with good arch support and cushioning for heavy runners who overpronate?"
+						visibility={55}
+						data={data}
+						lookback="1m"
+						brand={mockBrand}
+						competitors={mockCompetitors}
+						branding={branding}
+					/>
+				</Section>
+
+				<Section label="Default (Elmo) — high visibility">
+					<ExportPreview
+						promptName="Best trail running shoes 2025"
+						visibility={95}
+						data={generateChartData(7)}
+						lookback="1w"
+						brand={mockBrand}
+						competitors={mockCompetitors}
+						branding={branding}
+					/>
+				</Section>
+			</div>
+		</MockRouteContextProvider>
+	);
+};
+
+export const Whitelabel = () => {
+	setupMocks();
+	const data = generateChartData(30);
+
+	const whitelabelBranding = {
+		name: "BrandMonitor Pro",
+		icon: "https://api.dicebear.com/9.x/shapes/svg?seed=brand",
+		parentUrl: "https://agency.example.com",
+		isWhitelabel: true,
+		chartColors: DEFAULT_CHART_COLORS,
+	};
+
+	return (
+		<MockRouteContextProvider value={{ clientConfig: defaultClientConfig }}>
+			<div className="p-6 space-y-8">
+				<Section label="Whitelabel — with icon and parent URL">
+					<ExportPreview
+						promptName="What are the best running shoes for beginners?"
+						visibility={100}
+						data={data}
+						lookback="1m"
+						brand={mockBrand}
+						competitors={mockCompetitors}
+						branding={whitelabelBranding}
+					/>
+				</Section>
+
+				<Section label="Whitelabel — long prompt name">
+					<ExportPreview
+						promptName="What are the most comfortable running shoes for people with flat feet who need extra stability and motion control for daily training runs on pavement?"
+						visibility={72}
+						data={data}
+						lookback="1m"
+						brand={mockBrand}
+						competitors={mockCompetitors}
+						branding={whitelabelBranding}
+					/>
+				</Section>
+			</div>
+		</MockRouteContextProvider>
+	);
+};
+
+
+
+==================================================
+FILE: \apps\web\src\stories\opportunities.stories.tsx
+==================================================
+import type { Meta, StoryObj } from "@storybook/react";
+import { TooltipProvider } from "@workspace/ui/components/tooltip";
+import type { ComponentType, ReactNode } from "react";
+import { Route } from "@/routes/_authed/app/org/$org/brand/$brand/opportunities";
+
+// The route file exports only `Route` (route files must, for code-splitting).
+// Render its component via the route options — the mock exposes `options`.
+const OpportunitiesPage = (Route as unknown as { options: { component: ComponentType } }).options.component;
+
+import { setMockOpportunities } from "./_mocks/server-opportunities";
+import { setMockBrand } from "./_mocks/use-brands";
+import { mockOpportunities } from "./analytics-fixtures";
+
+const onboardedBrand = {
+	id: "brand-1",
+	name: "Acme",
+	website: "https://acme.com",
+	onboarded: true,
+	enabled: true,
+	prompts: [{ id: "p1", value: "best crm", enabled: true }],
+	effectiveModels: ["gpt-4o", "claude-3-5-sonnet", "gemini-1.5-pro"],
+	earliestDataDate: "2026-05-05",
+	delayOverrideHours: 24,
+};
+
+function Shell({ children }: { children: ReactNode }) {
+	return (
+		<TooltipProvider>
+			<div className="bg-background text-foreground antialiased flex min-h-svh flex-col">
+				<div className="flex flex-1 flex-col">
+					<div className="@container/main flex flex-1 flex-col gap-2">
+						<div className="flex flex-1 flex-col gap-4 p-4 md:gap-6 md:p-6">{children}</div>
+					</div>
+				</div>
+			</div>
+		</TooltipProvider>
+	);
+}
+
+const meta = {
+	title: "Pages/Opportunities",
+	component: OpportunitiesPage,
+	parameters: { layout: "fullscreen" },
+	decorators: [
+		(Story) => {
+			setMockBrand(onboardedBrand);
+			setMockOpportunities(mockOpportunities);
+			return (
+				<Shell>
+					<Story />
+				</Shell>
+			);
+		},
+	],
+} satisfies Meta<typeof OpportunitiesPage>;
+
+export default meta;
+type Story = StoryObj<typeof meta>;
+
+export const Default: Story = {};
+
+
+
+==================================================
+FILE: \apps\web\src\stories\_mocks\server-dashboard.ts
+==================================================
+/**
+ * Mock for @/server/dashboard used in Storybook stories. The real module
+ * imports pg via @workspace/lib/db, which is not browser-safe. The types come
+ * from it all the same — `import type` is erased before Storybook's alias
+ * redirects the module, so a story can't drift from the real response shape.
+ *
+ * Stories set the summary via setMockDashboardSummary(); getDashboardSummaryFn
+ * (called by the real useDashboardSummary hook through react-query) returns it.
+ */
+import type { DashboardSummaryResponse } from "@/server/dashboard";
+
+export type { CitationTimeSeriesPoint, DashboardSummaryResponse, VisibilityTimeSeriesPoint } from "@/server/dashboard";
+
+let _summary: DashboardSummaryResponse | null = null;
+
+export function setMockDashboardSummary(summary: DashboardSummaryResponse) {
+	_summary = summary;
+}
+
+export const getDashboardSummaryFn = async (..._args: unknown[]) => _summary;
+
+
+
+==================================================
+FILE: \apps\web\src\stories\_mocks\server-opportunities.ts
+==================================================
+/**
+ * Mock for @/server/opportunities-fn used in Storybook. The real pipeline behind
+ * it builds a digest from the DB and makes an LLM call, neither of which is
+ * browser-safe.
+ * The types come from it all the same — `import type` is erased before
+ * Storybook's alias redirects the module, so a story can't drift from the real
+ * response shape.
+ *
+ * Stories set the response via setMockOpportunities().
+ */
+import type { OpportunitiesResponse } from "@/server/opportunities";
+
+export type { OpportunitiesReport, OpportunitiesResponse } from "@/server/opportunities";
+
+let _report: OpportunitiesResponse | null = null;
+
+export function setMockOpportunities(data: OpportunitiesResponse) {
+	_report = data;
+}
+
+export const getOpportunitiesFn = async (..._args: unknown[]) => _report;
+
+
+
+==================================================
+FILE: \apps\web\src\stories\_mocks\use-chart-export.tsx
+==================================================
+import { useState } from "react";
+
+export function useChartExport(_fileName: string) {
+	const [isExporting] = useState(false);
+
+	const handleExport = async () => {
+		console.log("[mock] useChartExport: export skipped in Storybook");
+	};
+
+	return { isExporting, handleExport, portal: null };
+}
+
+
+
+==================================================
+FILE: \apps\www\src\lib\repo-activity\svg\dashboard.ts
+==================================================
+/**
+ * The repo-activity graphic: a flat, airy activity card. A row of
+ * 30-day KPI numerals, a full-width smooth commit-trend chart, and a bottom
+ * band with the area-label split, open/closed issue ratio, and bot-filtered
+ * contributor avatars. No logo, repo name, or star/fork counts — those are
+ * already on the GitHub page this renders above.
+ */
+
+import { MAX_CONTRIB_AVATARS } from "../constants";
+import type { RepoActivityData } from "../types";
+import { avatarRow, DISPLAY_FAMILY, fmt, hairline, monotonePath, svgDoc, text } from "./primitives";
+import { areaDistribution, eyebrow, ratioBar } from "./shared";
+
+const W = 840;
+const P = 28;
+
+/** "Jul 8, 2:45 PM PDT" — San Francisco time, so the freshness reads consistently. */
+function updatedLabel(iso: string): string {
+	const d = new Date(iso);
+	if (Number.isNaN(d.getTime())) return "";
+	return d.toLocaleString("en-US", {
+		timeZone: "America/Los_Angeles",
+		month: "short",
+		day: "numeric",
+		hour: "numeric",
+		minute: "2-digit",
+		timeZoneName: "short",
+	});
+}
+
+/** A KPI: large Titan One numeral over a small tracked caption. `y` is the numeral baseline. */
+function kpi(x: number, y: number, value: string, label: string, accent = false): string {
+	return (
+		text(x, y, value, {
+			size: 31,
+			weight: 400,
+			family: DISPLAY_FAMILY,
+			cls: accent ? "rb-brand" : "rb-text",
+		}) + text(x, y + 21, label.toUpperCase(), { size: 10, weight: 600, cls: "rb-muted", letter: "0.09em" })
+	);
+}
+
+/** Smooth (monotone-spline) commit-per-week trend with a soft brand fill and a baseline. */
+function commitTrend(x: number, y: number, w: number, h: number, values: number[]): string {
+	if (values.length === 0) {
+		return text(x + w / 2, y + h / 2, "commit stats warming up…", {
+			size: 11,
+			cls: "rb-faint",
+			anchor: "middle",
+		});
+	}
+	const max = Math.max(1, ...values);
+	const n = values.length;
+	const xs = values.map((_, i) => (n <= 1 ? x + w / 2 : x + (i / (n - 1)) * w));
+	const ys = values.map((v) => y + h - (v / max) * h);
+	const line = monotonePath(xs, ys);
+	const area = `${line} L${xs[n - 1].toFixed(2)} ${(y + h).toFixed(2)} L${xs[0].toFixed(2)} ${(y + h).toFixed(2)} Z`;
+	const lastX = xs[n - 1].toFixed(2);
+	const lastY = ys[n - 1].toFixed(2);
+	return (
+		hairline(x, y + h, x + w, y + h) +
+		`<path d="${area}" fill="url(#rb-trend-fill)"/>` +
+		`<path d="${line}" class="rb-brand-s" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>` +
+		`<circle cx="${lastX}" cy="${lastY}" r="3.2" class="rb-brand"/>`
+	);
+}
+
+export function renderDashboard(data: RepoActivityData): string {
+	const contentW = W - P * 2;
+	let body = "";
+
+	// ---- KPI band ------------------------------------------------------------
+	body += eyebrow(P, 42, "LAST 30 DAYS");
+	const updated = updatedLabel(data.generatedAt);
+	if (updated) {
+		body += text(W - P, 42, `UPDATED ${updated.toUpperCase()}`, {
+			size: 10,
+			weight: 600,
+			cls: "rb-faint",
+			letter: "0.09em",
+			anchor: "end",
+		});
+	}
+	const kpis = [
+		{ value: fmt(data.kpis.commits), label: "Commits", accent: true },
+		{ value: fmt(data.kpis.prsMerged), label: "PRs merged" },
+		{ value: fmt(data.kpis.issuesClosed), label: "Issues closed" },
+		{ value: fmt(data.kpis.releases), label: "Releases" },
+		{ value: fmt(data.contributorTotal), label: "Contributors" },
+	];
+	const slot = contentW / kpis.length;
+	kpis.forEach((k, i) => {
+		body += kpi(P + i * slot, 86, k.value, k.label, k.accent);
+	});
+	body += hairline(P, 126, W - P, 126);
+
+	// ---- Commit trend (full width) ------------------------------------------
+	body += eyebrow(P, 158, "COMMITS PER WEEK");
+	body += text(W - P, 158, "last 30 weeks", { size: 10.5, weight: 500, cls: "rb-faint", anchor: "end" });
+	body += commitTrend(
+		P,
+		172,
+		contentW,
+		78,
+		data.commitsByWeek.map((p) => p.total),
+	);
+	body += hairline(P, 278, W - P, 278);
+
+	// ---- Issues by area (full width so every area label shows) ---------------
+	const areaY = 300;
+	const area = areaDistribution(P, areaY, contentW, data.areaLabels, "rb-area", 20);
+	body += area.svg;
+
+	// ---- Open/closed issues + top contributors -------------------------------
+	const rowY = areaY + area.height + 28;
+	body += hairline(P, rowY - 18, W - P, rowY - 18);
+	body += ratioBar(P, rowY, 320, data, "rb-ratio").svg;
+
+	const contribX = P + 396;
+	body += eyebrow(contribX, rowY, "TOP CONTRIBUTORS");
+	const shown = data.contributors.slice(0, MAX_CONTRIB_AVATARS);
+	const extra = Math.max(0, data.contributorTotal - shown.length);
+	// Spread the avatars evenly across the section (first flush left, last flush
+	// right) rather than clustering them, so the row doesn't look sparse. The
+	// radius shrinks from 14 only when needed to keep a minimum gap, so the row
+	// scales from a handful up to the full dozen without crowding or overflowing.
+	const avRowW = W - P - contribX;
+	const avN = shown.length + (extra > 0 ? 1 : 0);
+	const MAX_AV_R = 14;
+	const MIN_AV_GAP = 6;
+	const fitR = avN > 1 ? (avRowW - (avN - 1) * MIN_AV_GAP) / (2 * avN) : MAX_AV_R;
+	const avR = Math.max(10, Math.min(MAX_AV_R, fitR));
+	const avGap = avN > 1 ? (avRowW - avN * 2 * avR) / (avN - 1) : 0;
+	body += avatarRow(contribX, rowY + 24, avR, shown, extra, "rb-av", avGap);
+
+	const H = rowY + 60;
+	return svgDoc(W, H, body, `${data.repo} — repository activity, last 30 days`);
+}
+

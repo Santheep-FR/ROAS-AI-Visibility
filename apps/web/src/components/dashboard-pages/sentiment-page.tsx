@@ -27,6 +27,8 @@ import { brandOf, chartedCompanies, type Landscape } from "@/lib/landscape";
 import { METRIC_META } from "@/lib/overview-metrics";
 import { SENTIMENT_STYLES, SENTIMENTS, sentimentTotal } from "@/lib/sentiment";
 import type { PromptSentiment, SentimentQuote } from "@/server/analytics-core";
+import { ExportDialog } from "@/components/export-dialog";
+import { exportSentimentCsv, exportSentimentExcel, exportSentimentPdf } from "@/lib/sentiment-export";
 
 
 /** Side-by-side cards share a header height, so a title beside a control lines up with one beside none. */
@@ -347,6 +349,13 @@ export function SentimentPage() {
 	const { data, isLoading, error } = useBrandSentiment(brandId, filters);
 	const { data: landscape, error: landscapeError } = useCompetitiveLandscape(brandId, filters);
 	const colors = useCompanyColors(landscape);
+	const handleSentimentExport = async ({ format, includeRawData }: { format: "pdf" | "xlsx" | "csv"; includeRawData: boolean }) => {
+		if (!data || !landscape) return;
+		const options = { brandName: brand?.name ?? "Your brand", data, landscape, lookback, model: modelParam, includeRawData };
+		if (format === "pdf") exportSentimentPdf(options);
+		else if (format === "xlsx") await exportSentimentExcel(options);
+		else exportSentimentCsv(options);
+	};
 
 	const infoContent = (
 		<div className="space-y-2">
@@ -416,6 +425,7 @@ export function SentimentPage() {
 					trackedTargets={brand?.trackedTargets ?? []}
 					showSearch={false}
 					showModelSelector
+					trailing={<ExportDialog title="Export Sentiment Report" disabled={!data || !landscape} onExport={handleSentimentExport} />}
 				/>
 			</FilterSection>
 			{content}

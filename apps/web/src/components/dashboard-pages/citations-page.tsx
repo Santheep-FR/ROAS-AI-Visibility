@@ -14,6 +14,8 @@ import { citationKeys, useCitations } from "@/hooks/use-citations";
 import { dashboardKeys } from "@/hooks/use-dashboard-summary";
 import { useListFilters } from "@/hooks/use-list-filters";
 import { useOptionalBrandParams } from "@/hooks/use-route-params";
+import { ExportDialog } from "@/components/export-dialog";
+import { exportCitationsCsv, exportCitationsExcel, exportCitationsPdf } from "@/lib/citations-export";
 
 
 export function CitationsPage() {
@@ -74,11 +76,25 @@ export function CitationsPage() {
 			subtitle="See which sources LLMs cite when responding to your prompts."
 			infoContent={infoContent}
 		>
-			<FilteredListShell
+		<FilteredListShell
 				filters={filters}
 				availableTags={citationData?.availableTags || []}
 				trackedTargets={trackedTargets}
 				showModelSelector
+				filterBarTrailing={
+					<ExportDialog
+						title="Export Citations"
+						description="Download the Citations analytics report as PDF, Excel, or CSV."
+						disabled={!citationData || isLoading}
+						onExport={async ({ format, includeRawData }) => {
+							if (!citationData) return;
+							const options = { brandName: brand?.name ?? "Brand", data: citationData, lookback: filters.lookback, model: modelParam, tags: filters.tags, includeRawData };
+							if (format === "pdf") exportCitationsPdf(options);
+							else if (format === "xlsx") await exportCitationsExcel(options);
+							else exportCitationsCsv(options);
+						}}
+					/>
+				}
 				isLoading={showFullSkeleton}
 				loadingState={
 					<Card>

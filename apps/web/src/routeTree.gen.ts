@@ -76,6 +76,7 @@ import { Route as AuthedAppOrgOrgSettingsRouteImport } from './routes/_authed/ap
 import { Route as ApiPlausibleJsScriptIndexRouteImport } from './routes/api/plausible/js/script/index'
 import { Route as ApiV1BrandsBrandIdAnalyticsRouteImport } from './routes/api/v1/brands/$brandId/analytics'
 import { Route as ApiV1BrandsBrandIdOpportunitiesRouteImport } from './routes/api/v1/brands/$brandId/opportunities'
+import { Route as ApiV1BrandsBrandIdOurPagesRouteImport } from './routes/api/v1/brands/$brandId/our-pages'
 import { Route as ApiV1BrandsBrandIdPromptPerformanceRouteImport } from './routes/api/v1/brands/$brandId/prompt-performance'
 import { Route as ApiV1BrandsBrandIdQueryFanoutRouteImport } from './routes/api/v1/brands/$brandId/query-fanout'
 import { Route as ApiV1OrganizationsOrganizationIdBillingRouteImport } from './routes/api/v1/organizations/$organizationId/billing'
@@ -99,6 +100,7 @@ import { Route as AuthedAppOrgOrgBrandBrandIndexRouteImport } from './routes/_au
 import { Route as AuthedAppOrgOrgBrandBrandSplatRouteImport } from './routes/_authed/app/org/$org/brand/$brand/$'
 import { Route as AuthedAppOrgOrgBrandBrandCitationsRouteImport } from './routes/_authed/app/org/$org/brand/$brand/citations'
 import { Route as AuthedAppOrgOrgBrandBrandOpportunitiesRouteImport } from './routes/_authed/app/org/$org/brand/$brand/opportunities'
+import { Route as AuthedAppOrgOrgBrandBrandOurPagesRouteImport } from './routes/_authed/app/org/$org/brand/$brand/our-pages'
 import { Route as AuthedAppOrgOrgBrandBrandQueryFanOutRouteImport } from './routes/_authed/app/org/$org/brand/$brand/query-fan-out'
 import { Route as AuthedAppOrgOrgBrandBrandResponsesRouteImport } from './routes/_authed/app/org/$org/brand/$brand/responses'
 import { Route as AuthedAppOrgOrgBrandBrandSentimentRouteImport } from './routes/_authed/app/org/$org/brand/$brand/sentiment'
@@ -461,6 +463,12 @@ const ApiV1BrandsBrandIdOpportunitiesRoute =
     path: '/opportunities',
     getParentRoute: () => ApiV1BrandsBrandIdRoute,
   } as any)
+const ApiV1BrandsBrandIdOurPagesRoute =
+  ApiV1BrandsBrandIdOurPagesRouteImport.update({
+    id: '/our-pages',
+    path: '/our-pages',
+    getParentRoute: () => ApiV1BrandsBrandIdRoute,
+  } as any)
 const ApiV1BrandsBrandIdPromptPerformanceRoute =
   ApiV1BrandsBrandIdPromptPerformanceRouteImport.update({
     id: '/prompt-performance',
@@ -597,6 +605,12 @@ const AuthedAppOrgOrgBrandBrandOpportunitiesRoute =
   AuthedAppOrgOrgBrandBrandOpportunitiesRouteImport.update({
     id: '/opportunities',
     path: '/opportunities',
+    getParentRoute: () => AuthedAppOrgOrgBrandBrandRoute,
+  } as any)
+const AuthedAppOrgOrgBrandBrandOurPagesRoute =
+  AuthedAppOrgOrgBrandBrandOurPagesRouteImport.update({
+    id: '/our-pages',
+    path: '/our-pages',
     getParentRoute: () => AuthedAppOrgOrgBrandBrandRoute,
   } as any)
 const AuthedAppOrgOrgBrandBrandQueryFanOutRoute =
@@ -743,6 +757,7 @@ export interface FileRoutesByFullPath {
   '/app/org/$org/settings': typeof AuthedAppOrgOrgSettingsRouteWithChildren
   '/api/v1/brands/$brandId/analytics': typeof ApiV1BrandsBrandIdAnalyticsRoute
   '/api/v1/brands/$brandId/opportunities': typeof ApiV1BrandsBrandIdOpportunitiesRoute
+  '/api/v1/brands/$brandId/our-pages': typeof ApiV1BrandsBrandIdOurPagesRoute
   '/api/v1/brands/$brandId/prompt-performance': typeof ApiV1BrandsBrandIdPromptPerformanceRoute
   '/api/v1/brands/$brandId/query-fanout': typeof ApiV1BrandsBrandIdQueryFanoutRoute
   '/api/v1/organizations/$organizationId/billing': typeof ApiV1OrganizationsOrganizationIdBillingRoute
@@ -767,6 +782,7 @@ export interface FileRoutesByFullPath {
   '/app/org/$org/brand/$brand/$': typeof AuthedAppOrgOrgBrandBrandSplatRoute
   '/app/org/$org/brand/$brand/citations': typeof AuthedAppOrgOrgBrandBrandCitationsRoute
   '/app/org/$org/brand/$brand/opportunities': typeof AuthedAppOrgOrgBrandBrandOpportunitiesRoute
+  '/app/org/$org/brand/$brand/our-pages': typeof AuthedAppOrgOrgBrandBrandOurPagesRoute
   '/app/org/$org/brand/$brand/query-fan-out': typeof AuthedAppOrgOrgBrandBrandQueryFanOutRoute
   '/app/org/$org/brand/$brand/responses': typeof AuthedAppOrgOrgBrandBrandResponsesRoute
   '/app/org/$org/brand/$brand/sentiment': typeof AuthedAppOrgOrgBrandBrandSentimentRoute
@@ -841,6 +857,7 @@ export interface FileRoutesByTo {
   '/app/org/$org/new': typeof AuthedAppOrgOrgNewRoute
   '/api/v1/brands/$brandId/analytics': typeof ApiV1BrandsBrandIdAnalyticsRoute
   '/api/v1/brands/$brandId/opportunities': typeof ApiV1BrandsBrandIdOpportunitiesRoute
+  '/api/v1/brands/$brandId/our-pages': typeof ApiV1BrandsBrandIdOurPagesRoute
   '/api/v1/brands/$brandId/prompt-performance': typeof ApiV1BrandsBrandIdPromptPerformanceRoute
   '/api/v1/brands/$brandId/query-fanout': typeof ApiV1BrandsBrandIdQueryFanoutRoute
   '/api/v1/organizations/$organizationId/billing': typeof ApiV1OrganizationsOrganizationIdBillingRoute
@@ -864,6 +881,7 @@ export interface FileRoutesByTo {
   '/app/org/$org/brand/$brand/$': typeof AuthedAppOrgOrgBrandBrandSplatRoute
   '/app/org/$org/brand/$brand/citations': typeof AuthedAppOrgOrgBrandBrandCitationsRoute
   '/app/org/$org/brand/$brand/opportunities': typeof AuthedAppOrgOrgBrandBrandOpportunitiesRoute
+  '/app/org/$org/brand/$brand/our-pages': typeof AuthedAppOrgOrgBrandBrandOurPagesRoute
   '/app/org/$org/brand/$brand/query-fan-out': typeof AuthedAppOrgOrgBrandBrandQueryFanOutRoute
   '/app/org/$org/brand/$brand/responses': typeof AuthedAppOrgOrgBrandBrandResponsesRoute
   '/app/org/$org/brand/$brand/sentiment': typeof AuthedAppOrgOrgBrandBrandSentimentRoute
@@ -946,6 +964,7 @@ export interface FileRoutesById {
   '/_authed/app/org/$org/settings': typeof AuthedAppOrgOrgSettingsRouteWithChildren
   '/api/v1/brands/$brandId/analytics': typeof ApiV1BrandsBrandIdAnalyticsRoute
   '/api/v1/brands/$brandId/opportunities': typeof ApiV1BrandsBrandIdOpportunitiesRoute
+  '/api/v1/brands/$brandId/our-pages': typeof ApiV1BrandsBrandIdOurPagesRoute
   '/api/v1/brands/$brandId/prompt-performance': typeof ApiV1BrandsBrandIdPromptPerformanceRoute
   '/api/v1/brands/$brandId/query-fanout': typeof ApiV1BrandsBrandIdQueryFanoutRoute
   '/api/v1/organizations/$organizationId/billing': typeof ApiV1OrganizationsOrganizationIdBillingRoute
@@ -970,6 +989,7 @@ export interface FileRoutesById {
   '/_authed/app/org/$org/brand/$brand/$': typeof AuthedAppOrgOrgBrandBrandSplatRoute
   '/_authed/app/org/$org/brand/$brand/citations': typeof AuthedAppOrgOrgBrandBrandCitationsRoute
   '/_authed/app/org/$org/brand/$brand/opportunities': typeof AuthedAppOrgOrgBrandBrandOpportunitiesRoute
+  '/_authed/app/org/$org/brand/$brand/our-pages': typeof AuthedAppOrgOrgBrandBrandOurPagesRoute
   '/_authed/app/org/$org/brand/$brand/query-fan-out': typeof AuthedAppOrgOrgBrandBrandQueryFanOutRoute
   '/_authed/app/org/$org/brand/$brand/responses': typeof AuthedAppOrgOrgBrandBrandResponsesRoute
   '/_authed/app/org/$org/brand/$brand/sentiment': typeof AuthedAppOrgOrgBrandBrandSentimentRoute
@@ -1052,6 +1072,7 @@ export interface FileRouteTypes {
     | '/app/org/$org/settings'
     | '/api/v1/brands/$brandId/analytics'
     | '/api/v1/brands/$brandId/opportunities'
+    | '/api/v1/brands/$brandId/our-pages'
     | '/api/v1/brands/$brandId/prompt-performance'
     | '/api/v1/brands/$brandId/query-fanout'
     | '/api/v1/organizations/$organizationId/billing'
@@ -1076,6 +1097,7 @@ export interface FileRouteTypes {
     | '/app/org/$org/brand/$brand/$'
     | '/app/org/$org/brand/$brand/citations'
     | '/app/org/$org/brand/$brand/opportunities'
+    | '/app/org/$org/brand/$brand/our-pages'
     | '/app/org/$org/brand/$brand/query-fan-out'
     | '/app/org/$org/brand/$brand/responses'
     | '/app/org/$org/brand/$brand/sentiment'
@@ -1150,6 +1172,7 @@ export interface FileRouteTypes {
     | '/app/org/$org/new'
     | '/api/v1/brands/$brandId/analytics'
     | '/api/v1/brands/$brandId/opportunities'
+    | '/api/v1/brands/$brandId/our-pages'
     | '/api/v1/brands/$brandId/prompt-performance'
     | '/api/v1/brands/$brandId/query-fanout'
     | '/api/v1/organizations/$organizationId/billing'
@@ -1173,6 +1196,7 @@ export interface FileRouteTypes {
     | '/app/org/$org/brand/$brand/$'
     | '/app/org/$org/brand/$brand/citations'
     | '/app/org/$org/brand/$brand/opportunities'
+    | '/app/org/$org/brand/$brand/our-pages'
     | '/app/org/$org/brand/$brand/query-fan-out'
     | '/app/org/$org/brand/$brand/responses'
     | '/app/org/$org/brand/$brand/sentiment'
@@ -1254,6 +1278,7 @@ export interface FileRouteTypes {
     | '/_authed/app/org/$org/settings'
     | '/api/v1/brands/$brandId/analytics'
     | '/api/v1/brands/$brandId/opportunities'
+    | '/api/v1/brands/$brandId/our-pages'
     | '/api/v1/brands/$brandId/prompt-performance'
     | '/api/v1/brands/$brandId/query-fanout'
     | '/api/v1/organizations/$organizationId/billing'
@@ -1278,6 +1303,7 @@ export interface FileRouteTypes {
     | '/_authed/app/org/$org/brand/$brand/$'
     | '/_authed/app/org/$org/brand/$brand/citations'
     | '/_authed/app/org/$org/brand/$brand/opportunities'
+    | '/_authed/app/org/$org/brand/$brand/our-pages'
     | '/_authed/app/org/$org/brand/$brand/query-fan-out'
     | '/_authed/app/org/$org/brand/$brand/responses'
     | '/_authed/app/org/$org/brand/$brand/sentiment'
@@ -1807,6 +1833,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiV1BrandsBrandIdOpportunitiesRouteImport
       parentRoute: typeof ApiV1BrandsBrandIdRoute
     }
+    '/api/v1/brands/$brandId/our-pages': {
+      id: '/api/v1/brands/$brandId/our-pages'
+      path: '/our-pages'
+      fullPath: '/api/v1/brands/$brandId/our-pages'
+      preLoaderRoute: typeof ApiV1BrandsBrandIdOurPagesRouteImport
+      parentRoute: typeof ApiV1BrandsBrandIdRoute
+    }
     '/api/v1/brands/$brandId/prompt-performance': {
       id: '/api/v1/brands/$brandId/prompt-performance'
       path: '/prompt-performance'
@@ -1968,6 +2001,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthedAppOrgOrgBrandBrandOpportunitiesRouteImport
       parentRoute: typeof AuthedAppOrgOrgBrandBrandRoute
     }
+    '/_authed/app/org/$org/brand/$brand/our-pages': {
+      id: '/_authed/app/org/$org/brand/$brand/our-pages'
+      path: '/our-pages'
+      fullPath: '/app/org/$org/brand/$brand/our-pages'
+      preLoaderRoute: typeof AuthedAppOrgOrgBrandBrandOurPagesRouteImport
+      parentRoute: typeof AuthedAppOrgOrgBrandBrandRoute
+    }
     '/_authed/app/org/$org/brand/$brand/query-fan-out': {
       id: '/_authed/app/org/$org/brand/$brand/query-fan-out'
       path: '/query-fan-out'
@@ -2114,6 +2154,7 @@ interface AuthedAppOrgOrgBrandBrandRouteChildren {
   AuthedAppOrgOrgBrandBrandSplatRoute: typeof AuthedAppOrgOrgBrandBrandSplatRoute
   AuthedAppOrgOrgBrandBrandCitationsRoute: typeof AuthedAppOrgOrgBrandBrandCitationsRoute
   AuthedAppOrgOrgBrandBrandOpportunitiesRoute: typeof AuthedAppOrgOrgBrandBrandOpportunitiesRoute
+  AuthedAppOrgOrgBrandBrandOurPagesRoute: typeof AuthedAppOrgOrgBrandBrandOurPagesRoute
   AuthedAppOrgOrgBrandBrandQueryFanOutRoute: typeof AuthedAppOrgOrgBrandBrandQueryFanOutRoute
   AuthedAppOrgOrgBrandBrandResponsesRoute: typeof AuthedAppOrgOrgBrandBrandResponsesRoute
   AuthedAppOrgOrgBrandBrandSentimentRoute: typeof AuthedAppOrgOrgBrandBrandSentimentRoute
@@ -2137,6 +2178,8 @@ const AuthedAppOrgOrgBrandBrandRouteChildren: AuthedAppOrgOrgBrandBrandRouteChil
       AuthedAppOrgOrgBrandBrandCitationsRoute,
     AuthedAppOrgOrgBrandBrandOpportunitiesRoute:
       AuthedAppOrgOrgBrandBrandOpportunitiesRoute,
+    AuthedAppOrgOrgBrandBrandOurPagesRoute:
+      AuthedAppOrgOrgBrandBrandOurPagesRoute,
     AuthedAppOrgOrgBrandBrandQueryFanOutRoute:
       AuthedAppOrgOrgBrandBrandQueryFanOutRoute,
     AuthedAppOrgOrgBrandBrandResponsesRoute:
@@ -2270,6 +2313,7 @@ const ClientPortalRouteWithChildren = ClientPortalRoute._addFileChildren(
 interface ApiV1BrandsBrandIdRouteChildren {
   ApiV1BrandsBrandIdAnalyticsRoute: typeof ApiV1BrandsBrandIdAnalyticsRoute
   ApiV1BrandsBrandIdOpportunitiesRoute: typeof ApiV1BrandsBrandIdOpportunitiesRoute
+  ApiV1BrandsBrandIdOurPagesRoute: typeof ApiV1BrandsBrandIdOurPagesRoute
   ApiV1BrandsBrandIdPromptPerformanceRoute: typeof ApiV1BrandsBrandIdPromptPerformanceRoute
   ApiV1BrandsBrandIdQueryFanoutRoute: typeof ApiV1BrandsBrandIdQueryFanoutRoute
   ApiV1BrandsBrandIdCitationsDomainsRoute: typeof ApiV1BrandsBrandIdCitationsDomainsRoute
@@ -2280,6 +2324,7 @@ interface ApiV1BrandsBrandIdRouteChildren {
 const ApiV1BrandsBrandIdRouteChildren: ApiV1BrandsBrandIdRouteChildren = {
   ApiV1BrandsBrandIdAnalyticsRoute: ApiV1BrandsBrandIdAnalyticsRoute,
   ApiV1BrandsBrandIdOpportunitiesRoute: ApiV1BrandsBrandIdOpportunitiesRoute,
+  ApiV1BrandsBrandIdOurPagesRoute: ApiV1BrandsBrandIdOurPagesRoute,
   ApiV1BrandsBrandIdPromptPerformanceRoute:
     ApiV1BrandsBrandIdPromptPerformanceRoute,
   ApiV1BrandsBrandIdQueryFanoutRoute: ApiV1BrandsBrandIdQueryFanoutRoute,

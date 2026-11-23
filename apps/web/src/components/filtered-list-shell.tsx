@@ -18,6 +18,8 @@ interface FilteredListShellProps {
 	/** Page-specific controls rendered inline with the filter-bar dropdown
 	 *  group (e.g. the prompts list's sort dropdown). */
 	filterBarExtras?: ReactNode;
+	/** Controls rendered at the far right of the filter toolbar (e.g. Export). */
+	filterBarTrailing?: ReactNode;
 	/** Extra content inside the sticky filter section, below the bar
 	 *  (e.g. the visibility bar on the prompts page). */
 	filterSectionExtras?: ReactNode;
@@ -53,6 +55,7 @@ export function FilteredListShell({
 	showModelSelector = true,
 	showResultCount = false,
 	filterBarExtras,
+	filterBarTrailing,
 	filterSectionExtras,
 	isLoading = false,
 	loadingState,
@@ -102,6 +105,7 @@ export function FilteredListShell({
 					resultCount={showResultCount && !isLoading ? effectiveFilteredCount : undefined}
 					resultTotal={showResultCount && !isLoading ? totalCount : undefined}
 					extraControls={filterBarExtras}
+					trailing={filterBarTrailing}
 				/>
 				{filterSectionExtras}
 			</FilterSection>

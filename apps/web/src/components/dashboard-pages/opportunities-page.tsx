@@ -11,7 +11,9 @@ import { IconClock } from "@tabler/icons-react";
 import { Skeleton } from "@workspace/ui/components/skeleton";
 import { Spinner } from "@workspace/ui/components/spinner";
 import { CountryDropdown } from "@/components/filter-bar";
+import { ExportDialog } from "@/components/export-dialog";
 import { OpportunitiesReport } from "@/components/opportunities-report";
+import { exportOpportunitiesCsv, exportOpportunitiesExcel, exportOpportunitiesPdf } from "@/lib/opportunities-export";
 import { PageHeader } from "@/components/page-header";
 import { useBrandId } from "@/hooks/use-brand-id";
 import { useIsClientPortal } from "@/hooks/use-client-portal";
@@ -49,8 +51,21 @@ export function OpportunitiesPage() {
 			infoContent={infoContent}
 		>
 			<div className="space-y-6">
-				<div className="w-full min-w-0">
+				<div className="flex w-full min-w-0 flex-wrap items-center justify-between gap-2">
 					<CountryDropdown />
+					{data?.report && (
+						<ExportDialog
+							title="Export Opportunities Report"
+							description="Download your opportunities report in PDF, Excel, or CSV format."
+							onExport={async ({ format, includeRawData }) => {
+								if (!data.report) return;
+								const options = { report: data.report, includeRawData };
+								if (format === "pdf") exportOpportunitiesPdf(options);
+								else if (format === "xlsx") await exportOpportunitiesExcel(options);
+								else exportOpportunitiesCsv(options);
+							}}
+						/>
+					)}
 				</div>
 				{data?.report && data.lastEvaluatedAt && <LastEvaluatedAt date={data.lastEvaluatedAt} />}
 				{content}

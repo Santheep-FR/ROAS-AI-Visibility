@@ -486,6 +486,7 @@ export function FilterBar({
 	resultTotal,
 	searching,
 	extraControls,
+	trailing,
 }: {
 	availableTags: readonly string[];
 	trackedTargets: TrackedTarget[];
@@ -501,6 +502,8 @@ export function FilterBar({
 	/** Page-specific controls rendered inline with the dropdown group
 	 *  (e.g. the prompts list's sort dropdown). */
 	extraControls?: ReactNode;
+	/** Controls rendered at the far right of the toolbar (e.g. Export). */
+	trailing?: ReactNode;
 }) {
 	return (
 		<div className="flex flex-wrap items-center justify-between gap-2">
@@ -512,7 +515,12 @@ export function FilterBar({
 				{extraControls}
 				<ResultCount count={resultCount} total={resultTotal} />
 			</div>
-			{showSearch && <SearchInput placeholder={searchPlaceholder} searching={searching} />}
+			{(showSearch || trailing) && (
+				<div className="flex flex-wrap items-center justify-end gap-2">
+					{showSearch && <SearchInput placeholder={searchPlaceholder} searching={searching} />}
+					{trailing}
+				</div>
+			)}
 		</div>
 	);
 }

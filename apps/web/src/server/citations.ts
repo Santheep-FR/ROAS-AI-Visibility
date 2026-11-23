@@ -19,12 +19,11 @@ import {
 } from "@workspace/lib/citations/page-classification";
 import type { CitationUrl } from "@workspace/lib/citations/rollup";
 import { db } from "@workspace/lib/db/db";
-import { brands, competitors, prompts, SYSTEM_TAGS } from "@workspace/lib/db/schema";
-import { getEffectiveBrandedStatus } from "@workspace/lib/tag-utils";
-import { and, eq } from "drizzle-orm";
+import { citations, promptRuns, prompts, runExtractions, SYSTEM_TAGS } from "@workspace/lib/db/schema";
+import { and, eq, gte, inArray, lte, sql } from "drizzle-orm";
 import { z } from "zod";
-import { requireBrandReader } from "@/server/brand-reader.server";
-import { applyPerPromptKeyedLVCF, citationDateWindow } from "@/lib/chart-utils";
+import { countryFilter } from "@/lib/analytics-sql";
+import { applyPerPromptKeyedLVCF } from "@/lib/chart-utils";
 import type { CitationFlowRow } from "@/lib/citation-flow";
 import {
 	type CitationClassTotalRow,
@@ -35,7 +34,6 @@ import {
 	getCitationFlowRows,
 	getCitationSummary,
 	getCitationUrlPage,
-	type OwnedDomains,
 } from "@/lib/citation-read";
 import {
 	buildGoogleModule,
@@ -45,7 +43,7 @@ import {
 	pageGoogleList,
 } from "@/lib/google-module";
 import { locationSeriesKey } from "@/lib/location-series";
-import { customRangeEnd, lookbackSchema } from "@/lib/lookback";
+import { lookbackSchema } from "@/lib/lookback";
 import {
 	getPerPromptCitationDomains,
 	getPerPromptDailyCitationClasses,
@@ -54,9 +52,8 @@ import {
 	type PerPromptDailyCitationClassRow,
 } from "@/lib/rollup-read";
 import { isRedditDomain, type Subreddit, summarizeSubreddits } from "@/lib/subreddits";
-import { resolveBrandLookbackDays } from "@/server/brand-window";
-import { resolveRequestedLocation } from "@/server/country-filter";
-import { parseTagFilter } from "@/server/prompt-resolution";
+import { requireBrandReader } from "@/server/brand-reader.server";
+import { resolveCitationScope } from "@/server/citation-scope";
 
 type WhatsChangedUrl = { url: string; domain: string; count: number; promptCount: number; category: CitationCategory };
 
@@ -96,33 +93,6 @@ const MIN_COUNT_FOR_WHATS_CHANGED = 2;
 const WHATS_CHANGED_LIMIT = 10;
 
 const MAX_LIST_PAGE_SIZE = 50;
-
-/**
- * Prompt ids matching the tag filter. Branded/unbranded are derived rather than
- * stored, so they resolve through getEffectiveBrandedStatus; every other tag
- * matches against the prompt's own tags or its system tags.
- */
-function promptIdsMatchingTags(
-	allPrompts: { id: string; tags: string[] | null; systemTags: string[] | null }[],
-	tagFilter: string[],
-): string[] {
-	const wantsBranded = tagFilter.includes(SYSTEM_TAGS.BRANDED);
-	const wantsUnbranded = tagFilter.includes(SYSTEM_TAGS.UNBRANDED);
-	const userTagFilter = tagFilter.filter((tag) => tag !== SYSTEM_TAGS.BRANDED && tag !== SYSTEM_TAGS.UNBRANDED);
-
-	return allPrompts
-		.filter((prompt) => {
-			const systemTags = prompt.systemTags || [];
-			const userTags = prompt.tags || [];
-			if (wantsBranded || wantsUnbranded) {
-				const { isBranded } = getEffectiveBrandedStatus(systemTags, userTags);
-				if (isBranded ? wantsBranded : wantsUnbranded) return true;
-			}
-			const allTags = [...systemTags, ...userTags].map((tag) => tag.toLowerCase());
-			return userTagFilter.some((tag) => allTags.includes(tag));
-		})
-		.map((prompt) => prompt.id);
-}
 
 /**
  * Per-day percentage trends over the window, smoothed per prompt so a
@@ -262,7 +232,7 @@ function buildCompetitorOnlyPrompts(args: {
 		.sort((a, b) => b.competitorCitationCount - a.competitorCitationCount);
 }
 
-const citationFiltersSchema = z.object({
+export const citationFiltersSchema = z.object({
 	brandId: z.string(),
 	lookback: lookbackSchema.default("1w"),
 	tags: z.string().optional(),
@@ -271,55 +241,7 @@ const citationFiltersSchema = z.object({
 	market: z.string().optional(),
 });
 
-type CitationFilters = z.infer<typeof citationFiltersSchema>;
-
-/** All UTC, so the server's zone doesn't matter. */
-async function resolveCitationScope(data: CitationFilters) {
-	const country = await resolveRequestedLocation(data.brandId, data);
-	const days = await resolveBrandLookbackDays(data.brandId, data.lookback, { country });
-	const endDate = customRangeEnd(data.lookback);
-	const window = citationDateWindow(endDate ? new Date(`${endDate}T00:00:00Z`) : new Date(), days);
-
-	const [brandResult, competitorsList, allPrompts] = await Promise.all([
-		db.select().from(brands).where(eq(brands.id, data.brandId)).limit(1),
-		db.select().from(competitors).where(eq(competitors.brandId, data.brandId)),
-		db
-			.select({ id: prompts.id, value: prompts.value, tags: prompts.tags, systemTags: prompts.systemTags })
-			.from(prompts)
-			.where(and(eq(prompts.brandId, data.brandId), eq(prompts.enabled, true))),
-	]);
-	const brand = brandResult[0];
-
-	const brandDomains = new Set(
-		[extractDomain(brand?.website || ""), ...(brand?.additionalDomains || []).map(extractDomain)].filter(Boolean),
-	);
-	const competitorDomains = new Set(competitorsList.flatMap((c) => c.domains.map(extractDomain)).filter(Boolean));
-	const owned: OwnedDomains = { brandDomains: [...brandDomains], competitorDomains: [...competitorDomains] };
-
-	const tagFilter = parseTagFilter(data.tags);
-	const promptIds = tagFilter.length > 0 ? promptIdsMatchingTags(allPrompts, tagFilter) : allPrompts.map((p) => p.id);
-	const scope = {
-		brandId: data.brandId,
-		from: window.fromDateStr,
-		to: window.toDateStr,
-		timezone: "UTC",
-		promptIds,
-		model: data.model,
-		country,
-	};
-	return {
-		days,
-		dateRange: window.dateRange,
-		brand,
-		competitorsList,
-		allPrompts,
-		brandDomains,
-		competitorDomains,
-		owned,
-		scope,
-		previousScope: { ...scope, from: window.prevFromDateStr, to: window.prevToDateStr },
-	};
-}
+export type CitationFilters = z.infer<typeof citationFiltersSchema>;
 
 /**
  * The response shape when no prompt matches the tag filter. Built here rather
@@ -554,4 +476,151 @@ export const getCitationFlowFn = createServerFn({ method: "GET" })
 		const { scope } = await resolveCitationScope(data);
 		if (scope.promptIds.length === 0 || !domain) return [];
 		return getCitationFlowRows(scope, domain);
+	});
+
+// ============================================================================
+// Our Pages — Question-level citation intelligence
+// ============================================================================
+
+export const getOurPageAnalysisFn = createServerFn({ method: "GET" })
+	.validator(
+		z.object({
+			brandId: z.string(),
+			url: z.string().url(),
+			lookback: lookbackSchema.default("1w"),
+			tags: z.string().optional(),
+			model: z.string().optional(),
+			country: z.string().optional(),
+			market: z.string().optional(),
+		}),
+	)
+	.handler(async ({ data }) => {
+		await requireBrandReader(data.brandId);
+
+		const { scope } = await resolveCitationScope(data);
+
+		const emptyAnalysis = {
+			url: data.url,
+			totalCitations: 0,
+			totalQuestions: 0,
+			questions: [] as { question: string; promptId: string; citations: number; models: string[] }[],
+			models: [] as { model: string; citations: number; percentage: number; uniqueQuestions: number }[],
+			evidence: [] as {
+				citationId: string;
+				question: string;
+				model: string;
+				provider: string | null;
+				url: string;
+				title: string | null;
+				citationIndex: number;
+				createdAt: Date;
+				runCreatedAt: Date;
+				responseText: string | null;
+				rawOutput: string | null;
+				runId: string;
+			}[],
+		};
+		if (scope.promptIds.length === 0) return emptyAnalysis;
+
+		const rows = await db
+			.select({
+				citationId: citations.id,
+				url: citations.url,
+				title: citations.title,
+				citationIndex: citations.citationIndex,
+				model: citations.model,
+				createdAt: citations.createdAt,
+				runCreatedAt: promptRuns.createdAt,
+				promptId: prompts.id,
+				question: prompts.value,
+				runId: promptRuns.id,
+				provider: promptRuns.provider,
+				rawOutput: promptRuns.rawOutput,
+				responseText: runExtractions.textContent,
+			})
+			.from(citations)
+			.innerJoin(promptRuns, eq(citations.promptRunId, promptRuns.id))
+			.innerJoin(prompts, eq(citations.promptId, prompts.id))
+			.leftJoin(runExtractions, eq(promptRuns.id, runExtractions.runId))
+			.where(
+				sql`${and(
+					eq(citations.brandId, data.brandId),
+					eq(citations.url, data.url),
+					inArray(citations.promptId, scope.promptIds),
+					gte(citations.createdAt, new Date(`${scope.from}T00:00:00Z`)),
+					lte(citations.createdAt, new Date(`${scope.to}T23:59:59Z`)),
+					...(scope.model ? [eq(citations.model, scope.model)] : []),
+				)} ${countryFilter(scope.country, "prompt_runs")}`,
+			)
+			.orderBy(citations.createdAt);
+
+		const questions = new Map<
+			string,
+			{
+				question: string;
+				promptId: string;
+				citations: number;
+				models: Set<string>;
+			}
+		>();
+
+		const models = new Map<
+			string,
+			{
+				citations: number;
+				questions: Set<string>;
+			}
+		>();
+
+		for (const row of rows) {
+			const question = questions.get(row.promptId) ?? {
+				question: row.question,
+				promptId: row.promptId,
+				citations: 0,
+				models: new Set<string>(),
+			};
+
+			question.citations++;
+			question.models.add(row.model);
+			questions.set(row.promptId, question);
+
+			const model = models.get(row.model) ?? {
+				citations: 0,
+				questions: new Set<string>(),
+			};
+
+			model.citations++;
+			model.questions.add(row.promptId);
+			models.set(row.model, model);
+		}
+
+		return {
+			url: data.url,
+			totalCitations: rows.length,
+			totalQuestions: questions.size,
+			questions: [...questions.values()].map((question) => ({
+				...question,
+				models: [...question.models],
+			})),
+			models: [...models.entries()].map(([model, value]) => ({
+				model,
+				citations: value.citations,
+				percentage: rows.length ? Math.round((value.citations / rows.length) * 100) : 0,
+				uniqueQuestions: value.questions.size,
+			})),
+			evidence: rows.map((row) => ({
+				citationId: row.citationId,
+				question: row.question,
+				model: row.model,
+				provider: row.provider,
+				url: row.url,
+				title: row.title,
+				citationIndex: row.citationIndex,
+				createdAt: row.createdAt,
+				runCreatedAt: row.runCreatedAt,
+				responseText: row.responseText,
+				rawOutput: row.rawOutput == null ? null : JSON.stringify(row.rawOutput),
+				runId: row.runId,
+			})),
+		};
 	});

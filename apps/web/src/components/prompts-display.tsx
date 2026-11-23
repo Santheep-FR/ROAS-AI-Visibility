@@ -23,6 +23,15 @@ import type { ChartSubject } from "@/lib/chart-utils";
 import type { LookbackPeriod } from "@/lib/lookback";
 import { coercePromptOrder, orderPrompts } from "@/lib/prompt-order";
 import { skeletonRows } from "@/lib/skeleton-rows";
+import { ExportDialog } from "@/components/export-dialog";
+import {
+	exportVisibilityCsv,
+	exportVisibilityExcel,
+	exportVisibilityPdf,
+	type VisibilityRawRun,
+} from "@/lib/visibility-export";
+import type { BatchChartDataResponse } from "@/server/visibility";
+import { getVisibilityRawRunsFn } from "@/server/prompts";
 
 interface PromptsDisplayProps {
 	pageTitle: string;
@@ -77,7 +86,15 @@ function PromptsContent({ brandId }: { brandId: string | undefined }) {
 		model: modelParam,
 		tags: tags.length > 0 ? tags : undefined,
 	});
-
+	const {
+		data: batchChartData,
+		isLoading: isLoadingChartData,
+	} = useBatchChartData(brandId, {
+		lookback,
+		model: modelParam,
+		tags: tags.length > 0 ? tags : undefined,
+		search: search || undefined,
+	});
 	const availableTags = promptsSummary?.availableTags ?? [];
 
 	// The prompt list is still search-filtered client-side for display, then
@@ -95,6 +112,58 @@ function PromptsContent({ brandId }: { brandId: string | undefined }) {
 
 	const isInitialLoad = isLoadingSummary && !promptsSummary;
 
+	const handleVisibilityExport = async ({
+		format,
+		includeRawData,
+	}: {
+		format: "pdf" | "xlsx" | "csv";
+		includeRawData: boolean;
+	}) => {
+		if (!brand || !promptsSummary || !batchChartData) return;
+	
+		let rawRuns: VisibilityRawRun[] = [];
+	
+		if (includeRawData) {
+			const result = await getVisibilityRawRunsFn({
+				data: {
+					brandId: brand.id,
+					lookback,
+					model: modelParam,
+					tags: tags.length > 0 ? tags.join(",") : undefined,
+					search: search || undefined,
+				},
+			});
+	
+			rawRuns = result.runs;
+			console.log("Visibility raw-data export:", {
+				totalRuns: result.totalRuns,
+				returnedRuns: result.runs.length,
+			});
+		}
+	
+		const options = {
+			brandName: brand.name,
+			prompts: sortedPrompts,
+			totalPrompts: promptsSummary.totalPrompts,
+			availableTags,
+			chartData: batchChartData,
+			lookback,
+			model: modelParam,
+			search,
+			tags,
+			includeRawData,
+			rawRuns,
+		};
+	
+		if (format === "pdf") {
+			exportVisibilityPdf(options);
+		} else if (format === "xlsx") {
+			await exportVisibilityExcel(options);
+		} else {
+			exportVisibilityCsv(options);
+		}
+	};
+
 	return (
 		<FilteredListShell
 			filters={filters}
@@ -104,6 +173,14 @@ function PromptsContent({ brandId }: { brandId: string | undefined }) {
 			showModelSelector
 			showResultCount
 			filterBarExtras={<PromptOrderDropdown />}
+			filterBarTrailing={
+				<ExportDialog
+					title="Export Visibility Report"
+					description="Download the current Visibility report."
+					disabled={!promptsSummary || !batchChartData || isLoadingChartData}
+					onExport={handleVisibilityExport}
+				/>
+			}
 			filterSectionExtras={<VisibilityBarSection brandId={brandId} />}
 			isLoading={isInitialLoad}
 			loadingState={<ContentLoadingSkeleton />}
@@ -148,6 +225,8 @@ function PromptsContent({ brandId }: { brandId: string | undefined }) {
 				selectedTags={tags}
 				sortedPrompts={sortedPrompts}
 				availableIndividualModels={availableIndividualModels}
+				batchChartData={batchChartData}
+				isLoadingChartData={isLoadingChartData}
 			/>
 		</FilteredListShell>
 	);
@@ -166,6 +245,8 @@ function ChartSection({
 	selectedTags,
 	sortedPrompts,
 	availableIndividualModels,
+	batchChartData,
+	isLoadingChartData,
 }: {
 	brandId: string | undefined;
 	lookback: LookbackPeriod;
@@ -175,13 +256,9 @@ function ChartSection({
 	selectedTags: string[];
 	sortedPrompts: { id: string; value: string; firstEvaluatedAt?: Date | string | null }[];
 	availableIndividualModels: string[];
+	batchChartData: BatchChartDataResponse | undefined;
+	isLoadingChartData: boolean;
 }) {
-	const { data: batchChartData, isLoading: isLoadingChartData } = useBatchChartData(brandId, {
-		lookback,
-		model: modelParam,
-		tags: selectedTags.length > 0 ? selectedTags : undefined,
-		search: searchQuery || undefined,
-	});
 
 	const { startDate, endDate } = useMemo(() => {
 		if (!batchChartData?.dateRange) {
