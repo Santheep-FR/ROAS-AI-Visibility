@@ -17,6 +17,7 @@ COPY apps/worker/package.json ./apps/worker/
 COPY packages/ui/package.json ./packages/ui/
 COPY packages/config/package.json ./packages/config/
 COPY packages/lib/package.json ./packages/lib/
+COPY packages/audit-contract/package.json ./packages/audit-contract/
 COPY packages/deployment/package.json ./packages/deployment/
 COPY packages/og/package.json ./packages/og/
 COPY packages/api-spec/package.json ./packages/api-spec/
@@ -48,6 +49,9 @@ COPY . .
 
 # Web application bundle
 FROM builder AS web-build
+
+ARG VITE_APP_URL
+ENV VITE_APP_URL=${VITE_APP_URL}
 
 RUN pnpm --filter @workspace/web build
 

@@ -1,0 +1,13 @@
+visibility.roas.in, ai-visibility.roas.in {
+	@external_audit path /api/v1/external-audits /api/v1/external-audits/*
+	handle @external_audit {
+		respond 404
+	}
+	handle {
+		reverse_proxy 127.0.0.1:3000
+	}
+}
+
+ai-audit.roas.in, audit.roas.in {
+	reverse_proxy 127.0.0.1:3002
+}

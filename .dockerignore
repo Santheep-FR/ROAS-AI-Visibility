@@ -75,6 +75,14 @@ e2e
 **/.elmo
 apps/cli
 
+# Local artifacts and backups
+backups
+**/backups
+apps.zip
+our-pages-*.zip
+recovery.sql
+graphify-out
+
 # pnpm config (use-node-version breaks Alpine/MUSL Docker builds)
 .npmrc
 
