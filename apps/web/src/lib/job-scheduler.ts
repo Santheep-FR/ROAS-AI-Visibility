@@ -1,6 +1,7 @@
 import { getDefaultDelayHours } from "@workspace/lib/constants";
 import { db } from "@workspace/lib/db/db";
 import { brands, prompts } from "@workspace/lib/db/schema";
+import { EXTERNAL_AUDIT_QUEUE, type ExternalAuditJobData } from "@workspace/lib/external-audits";
 import { eq } from "drizzle-orm";
 import { getBoss } from "@/lib/boss-client";
 
@@ -174,6 +175,23 @@ export async function sendReportJob(data: {
 		return true;
 	} catch (error) {
 		console.error(`Failed to send report job for report ${reportId}:`, error);
+		return false;
+	}
+}
+
+export async function sendExternalAuditJob(data: ExternalAuditJobData): Promise<boolean> {
+	try {
+		const boss = await getBoss();
+		await boss.send(EXTERNAL_AUDIT_QUEUE, data, {
+			retryLimit: 2,
+			retryDelay: 60,
+			retryBackoff: true,
+			expireInSeconds: 60 * 30,
+		});
+		console.log(`Sent external audit job for ${data.reference}`);
+		return true;
+	} catch (error) {
+		console.error(`Failed to send external audit job for ${data.reference}:`, error);
 		return false;
 	}
 }

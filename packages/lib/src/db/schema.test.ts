@@ -7,6 +7,8 @@ import {
 	brands,
 	clientBrands,
 	clients,
+	externalAuditRuns,
+	externalAudits,
 	type NewBrand,
 	type NewPromptRun,
 	type PromptRun,
@@ -123,5 +125,48 @@ describe("client share links", () => {
 		expect(migration).not.toMatch(/\bDROP\b|^\s*(UPDATE|DELETE|TRUNCATE)\b/im);
 		const altered = [...migration.matchAll(/ALTER TABLE "(\w+)"/g)].map((match) => match[1]);
 		expect(new Set(altered)).toEqual(new Set(["client", "client_brand"]));
+	});
+});
+
+describe("external audits", () => {
+	it("keeps paid audits separate from tracked brand data", () => {
+		const config = getTableConfig(externalAudits);
+		expect(config.name).toBe("external_audits");
+		expect(config.foreignKeys).toEqual([]);
+		expect(config.indexes.map((index) => index.config.name)).toEqual([
+			"external_audits_external_ref_idx",
+			"external_audits_idempotency_key_idx",
+			"external_audits_payment_event_ref_idx",
+			"external_audits_created_at_idx",
+		]);
+		expect(config.indexes.slice(0, 3).every((index) => index.config.unique)).toBe(true);
+		expect(getTableColumns(externalAudits).resultJson.notNull).toBe(false);
+	});
+
+	it("adds a standalone table without altering existing rows", () => {
+		const migration = readFileSync(new URL("./migrations/0037_external_audits.sql", import.meta.url), "utf8");
+		expect(migration).toContain(`CREATE TABLE "external_audits"`);
+		expect(migration).not.toMatch(/\bDROP\b|^\s*(UPDATE|DELETE|TRUNCATE)\b/im);
+		expect(migration).not.toMatch(/ALTER TABLE "(?!external_audits)/);
+	});
+});
+
+describe("external audit runs", () => {
+	it("keys each settled response by audit, prompt, platform and run", () => {
+		const config = getTableConfig(externalAuditRuns);
+		expect(config.name).toBe("external_audit_runs");
+		expect(config.indexes.map((index) => index.config.name)).toEqual(["external_audit_runs_identity_idx"]);
+		expect(config.indexes[0]?.config.unique).toBe(true);
+		expect(config.foreignKeys.map((foreignKey) => foreignKey.onDelete)).toEqual(["cascade"]);
+		expect(getTableColumns(externalAuditRuns).runJson.notNull).toBe(false);
+	});
+
+	it("adds the table without altering existing rows", () => {
+		const migration = readFileSync(new URL("./migrations/0039_external_audit_runs.sql", import.meta.url), "utf8");
+		expect(migration).toContain(`CREATE TABLE "external_audit_runs"`);
+		expect(migration).toContain(
+			`CREATE UNIQUE INDEX "external_audit_runs_identity_idx" ON "external_audit_runs" USING btree ("reference","prompt","platform_id","run_number")`,
+		);
+		expect(migration).not.toMatch(/\bDROP\b|^\s*(UPDATE|DELETE|TRUNCATE)\b/im);
 	});
 });

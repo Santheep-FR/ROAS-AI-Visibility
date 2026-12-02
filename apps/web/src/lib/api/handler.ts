@@ -119,6 +119,10 @@ function brand<T extends object>(handler: T, meta: ApiHandlerMeta): T {
 	return handler;
 }
 
+export function withApiHandlerMeta<T extends object>(handler: T, meta: ApiHandlerMeta): T {
+	return brand(handler, meta);
+}
+
 export function apiHandlerMeta(value: unknown): ApiHandlerMeta | undefined {
 	if (typeof value !== "function") return undefined;
 	return (value as unknown as Record<symbol, ApiHandlerMeta | undefined>)[API_HANDLER];

@@ -24,6 +24,11 @@ export interface ProviderOptions {
 	country?: string;
 	/** Allows the caller to cancel an in-progress provider request. */
 	signal?: AbortSignal;
+	/**
+	 * Re-read a snapshot that became ready just as polling timed out, instead of
+	 * abandoning it. Used by external audits, where re-triggering costs money.
+	 */
+	recoverOnTimeout?: boolean;
 }
 
 export interface StructuredResearchOptions<T> {

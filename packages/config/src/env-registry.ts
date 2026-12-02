@@ -275,6 +275,18 @@ export const ENV_REGISTRY: EnvVarSpec[] = [
 		description: "Comma-separated bearer tokens accepted by the admin API.",
 	},
 	{
+		name: "EXTERNAL_AUDIT_SERVICE_TOKENS",
+		scope: "server",
+		requiredBy: "optional",
+		description: "Comma-separated bearer tokens accepted by the external audit service API.",
+	},
+	{
+		name: "EXTERNAL_AUDIT_PROMPT_CONCURRENCY",
+		scope: "server",
+		requiredBy: "optional",
+		description: "Maximum prompts executed concurrently within one external audit. Defaults to 2, capped at 5.",
+	},
+	{
 		name: "DEFAULT_BRAND_DOMAINS",
 		scope: "server",
 		requiredBy: "optional",

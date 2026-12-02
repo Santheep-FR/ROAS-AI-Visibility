@@ -2410,6 +2410,59 @@
 		}
 	},
 	"paths": {
+		"/external-audits": {
+			"post": {
+				"summary": "Create an external audit",
+				"operationId": "createExternalAudit",
+				"tags": ["External audits"],
+				"description": "Internal service-to-service endpoint authenticated with a dedicated external-audit service token.",
+				"responses": {
+					"200": {
+						"description": "The existing external audit was returned"
+					},
+					"201": {
+						"description": "The external audit was created"
+					},
+					"400": {
+						"description": "Invalid external audit request"
+					},
+					"401": {
+						"description": "Missing or invalid service token"
+					}
+				},
+				"x-elmo-scopes": []
+			}
+		},
+		"/external-audits/{reference}": {
+			"get": {
+				"summary": "Get an external audit",
+				"operationId": "getExternalAudit",
+				"tags": ["External audits"],
+				"description": "Internal service-to-service endpoint authenticated with a dedicated external-audit service token.",
+				"parameters": [
+					{
+						"name": "reference",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "The external audit status"
+					},
+					"401": {
+						"description": "Missing or invalid service token"
+					},
+					"404": {
+						"description": "The external audit was not found"
+					}
+				},
+				"x-elmo-scopes": []
+			}
+		},
 		"/brands": {
 			"get": {
 				"summary": "List brands",

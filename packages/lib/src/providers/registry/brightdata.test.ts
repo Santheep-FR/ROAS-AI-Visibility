@@ -135,6 +135,30 @@ describe("brightdata polling", () => {
 		expect(error.message).toMatch(/sd_stuck timed out/);
 		expect(cancelSnapshot).toHaveBeenCalledWith("sd_stuck");
 	});
+
+	it("reads a snapshot that finished as the poller gave up instead of triggering it again", async () => {
+		vi.useFakeTimers();
+		vi.stubEnv("BRIGHTDATA_API_TOKEN", "test-token");
+		const deadline = Date.now() + 12 * 60 * 1000;
+		const fetchMock = vi.fn(async (url: string) => {
+			if (String(url).includes("/trigger")) return jsonResponse({ snapshot_id: "sd_late" });
+			return jsonResponse({ status: Date.now() >= deadline ? "ready" : "running" });
+		});
+		vi.stubGlobal("fetch", fetchMock);
+		fetchSnapshot.mockResolvedValue({ answer_text: "Late answer" });
+
+		const pending = brightdata.run("perplexity", "What is a well-reviewed speaker?", {
+			webSearch: true,
+			recoverOnTimeout: true,
+		});
+		await vi.runAllTimersAsync();
+		const result = await pending;
+
+		expect(fetchMock.mock.calls.filter(([url]) => String(url).includes("/trigger"))).toHaveLength(1);
+		expect(fetchSnapshot).toHaveBeenCalledWith("sd_late", { format: "json" });
+		expect(cancelSnapshot).not.toHaveBeenCalled();
+		expect(result.rawOutput).toEqual({ answer_text: "Late answer" });
+	});
 });
 
 const TRIGGER = "https://api.brightdata.com/datasets/v3/trigger";

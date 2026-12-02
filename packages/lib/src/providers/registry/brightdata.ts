@@ -208,8 +208,8 @@ export const brightdata: Provider = {
 		if (!datasetId) {
 			throw new Error(
 				`BrightData: no dataset ID for model "${model}". ` +
-				`Either use a known model (${Object.keys(BD_DATASET_IDS).join(", ")}) ` +
-				`or pass a dataset ID as the version slug: ${model}:brightdata:gd_abc123`,
+					`Either use a known model (${Object.keys(BD_DATASET_IDS).join(", ")}) ` +
+					`or pass a dataset ID as the version slug: ${model}:brightdata:gd_abc123`,
 			);
 		}
 
@@ -217,29 +217,16 @@ export const brightdata: Provider = {
 		let snapshotId: string | undefined;
 		let consumed = false;
 
-		try {
-			snapshotId = await triggerSnapshot(
-				datasetId,
-				model,
-				prompt,
-				options?.webSearch ?? false,
-				DATASET_COUNTRY_MODELS.has(model) ? country : null,
-				signal,
-			);
-
-			await pollUntilReady(snapshotId, signal);
-
-			// The SDK fetch method may not support AbortSignal directly.
-			// Check before and after it so an aborted run cannot be stored as successful.
+		const readSnapshot = async (id: string): Promise<ScrapeResult> => {
 			throwIfAborted(signal);
-			const payload = await client.scrape.snapshot.fetch(snapshotId, { format: "json" });
+			const payload = await client.scrape.snapshot.fetch(id, { format: "json" });
 			throwIfAborted(signal);
 
 			consumed = true;
 
 			const record = (Array.isArray(payload) ? payload[0] : payload) ?? {};
 			// Refuses a snapshot with no answer, which extraction would store as empty.
-			readAnswer(record, `${model} snapshot ${snapshotId}`);
+			readAnswer(record, `${model} snapshot ${id}`);
 
 			const webQueries = extractWebQueries(record);
 			const citations = extractCitationsFromBrightdata(record);
@@ -255,6 +242,29 @@ export const brightdata: Provider = {
 				}),
 				modelVersion: record?.model ?? undefined,
 			};
+		};
+
+		try {
+			snapshotId = await triggerSnapshot(
+				datasetId,
+				model,
+				prompt,
+				options?.webSearch ?? false,
+				DATASET_COUNTRY_MODELS.has(model) ? country : null,
+				signal,
+			);
+
+			await pollUntilReady(snapshotId, signal);
+
+			return await readSnapshot(snapshotId);
+		} catch (error) {
+			// A snapshot that timed out may have become ready as the poller gave up.
+			// Reading it is cheaper than paying for the same prompt a second time.
+			const recovered = options?.recoverOnTimeout
+				? await recoverReadySnapshot(snapshotId, consumed, error, signal, readSnapshot)
+				: undefined;
+			if (recovered) return recovered;
+			throw error;
 		} finally {
 			// A triggered snapshot we never consumed (timeout, terminal failure, an
 			// unknown status we gave up on, or any thrown error) keeps running on
@@ -301,7 +311,10 @@ async function triggerSnapshot(
 	);
 
 	if (!response.ok) {
-		throw new Error(`BrightData trigger failed (${response.status}): ${await response.text()}`);
+		const retryAfter = response.headers.get("retry-after");
+		throw new Error(
+			`BrightData trigger failed (${response.status}): ${await response.text()}${retryAfter ? ` (retry-after: ${retryAfter})` : ""}`,
+		);
 	}
 
 	// const { snapshot_id } = (await response.json()) as { snapshot_id: string };
@@ -317,6 +330,33 @@ async function triggerSnapshot(
  *  is treated as "still working" so a degraded scraper or an unrecognized
  *  status string doesn't fail the run on the very first poll. */
 const TERMINAL_FAILURE = new Set(["failed", "error", "cancelled"]);
+
+function isTimeoutError(error: unknown): boolean {
+	return /timed out/i.test(error instanceof Error ? error.message : "");
+}
+
+/**
+ * Reads a snapshot the poller abandoned only because it timed out, if it is
+ * ready by now. Triggering the same prompt again is the more expensive option,
+ * so callers that pay per run opt into this.
+ */
+async function recoverReadySnapshot(
+	snapshotId: string | undefined,
+	consumed: boolean,
+	error: unknown,
+	signal: AbortSignal | undefined,
+	read: (id: string) => Promise<ScrapeResult>,
+): Promise<ScrapeResult | undefined> {
+	if (!snapshotId || consumed || signal?.aborted || !isTimeoutError(error)) return undefined;
+
+	try {
+		if ((await getSnapshotStatus(snapshotId, signal)) !== "ready") return undefined;
+		return await read(snapshotId);
+	} catch {
+		throwIfAborted(signal);
+		return undefined;
+	}
+}
 
 /** BrightData publishes no collection deadline, so this is sized past the
  *  slowest error row a stuck input has been seen to produce — not to any

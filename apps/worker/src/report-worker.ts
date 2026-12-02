@@ -2,17 +2,23 @@ import { parseScrapeTargets } from "@workspace/config/scrape-targets";
 import { getRunsPerPrompt } from "@workspace/lib/constants";
 import { db } from "@workspace/lib/db/db";
 import { type Brand, brands, reports } from "@workspace/lib/db/schema";
-import type { MentionConfig } from "@workspace/lib/mentions";
+import type { MentionConfig, Sentiment } from "@workspace/lib/mentions";
 import { analyzeBrand } from "@workspace/lib/onboarding";
 import { getProvider, type ModelConfig } from "@workspace/lib/providers";
 import { computeSystemTags, isPromptBranded } from "@workspace/lib/tag-utils";
-import { extractRun } from "@workspace/lib/text-extraction";
+import { type Citation, extractRun } from "@workspace/lib/text-extraction";
 import { eq } from "drizzle-orm";
 import { mentionAnalyzer } from "./mention-judge/analyze";
 
-interface CompetitorResult {
+export interface CompetitorResult {
 	name: string;
 	domain: string;
+}
+
+type ReportSentiment = "positive" | "negative" | "unknown";
+
+function toReportSentiment(value: Sentiment | undefined): ReportSentiment {
+	return value === "positive" || value === "negative" ? value : "unknown";
 }
 
 interface PromptData {
@@ -66,17 +72,31 @@ export interface ReportJobContext {
 	updateProgress: (progress: number) => void | Promise<void>;
 }
 
+export interface ProviderRunFailure {
+	prompt: string;
+	platformId: string;
+	provider: string;
+	model: string;
+	runNumber: number;
+	error: string;
+}
+
 interface PromptRunResult {
 	promptValue: string;
+	failedRuns?: ProviderRunFailure[];
 	runs: Array<{
+		provider: string;
 		model: string;
 		version: string;
 		webSearchEnabled: boolean;
 		rawOutput: any;
 		webQueries: string[];
 		textContent: string;
+		citations: Citation[];
 		brandMentioned: boolean;
 		competitorsMentioned: string[];
+		brandSentiment?: ReportSentiment;
+		competitorSentiments?: Record<string, ReportSentiment>;
 	}>;
 }
 
@@ -182,7 +202,7 @@ async function judgeWithRetries(text: string, config: MentionConfig, question: s
 
 // Whitelabel uses its fixed 2+1+1 mapping; other modes match day-to-day
 // tracking frequency.
-async function runPrompt(
+export async function runPrompt(
 	promptValue: string,
 	brandName: string,
 	brandAliases: string[],
@@ -190,7 +210,13 @@ async function runPrompt(
 	competitors: CompetitorResult[],
 	scrapeConfigs: ModelConfig[],
 	job: ReportJobContext,
+	country?: string,
+	runsPerPrompt?: number,
+	options?: { settleFailures?: boolean; recoverOnTimeout?: boolean },
 ): Promise<PromptRunResult> {
+	if (runsPerPrompt !== undefined && (!Number.isInteger(runsPerPrompt) || runsPerPrompt < 1 || runsPerPrompt > 10)) {
+		throw new Error("runsPerPrompt must be an integer between 1 and 10");
+	}
 	const mentionConfig = {
 		brand: { name: brandName, aliases: brandAliases, domains: [brandWebsite] },
 		competitors: competitors.map((competitor) => ({
@@ -199,41 +225,112 @@ async function runPrompt(
 			domains: [competitor.domain],
 		})),
 	};
-	const callProvider = async (config: ModelConfig) => {
-		const result = await getProvider(config.provider).run(config.model, promptValue, {
-			webSearch: config.webSearch,
-			version: config.version,
-		});
-		return { config, result, textContent: extractRun(result.rawOutput, config.provider).textContent ?? "" };
-	};
-
-	// Every provider call settles before any judging, so a judge failure retries only the judging.
-	const answers = await Promise.all(
-		scrapeConfigs.flatMap((config) =>
-			Array.from({ length: getReportRunsForModel(config.model) }, () => callProvider(config)),
-		),
+	const settleFailures = options?.settleFailures === true;
+	const errorMessage = (error: unknown) => (error instanceof Error ? error.message : "Unknown run error");
+	const calls = scrapeConfigs.flatMap((config) =>
+		Array.from({ length: runsPerPrompt ?? getReportRunsForModel(config.model) }, (_, index) => ({
+			config,
+			runNumber: index + 1,
+		})),
 	);
-	const runResults = await Promise.all(
-		answers.map(async ({ config, result, textContent }) => {
-			const { brandMentioned, competitorsMentioned } = await judgeWithRetries(textContent, mentionConfig, promptValue);
-			return {
-				model: config.model,
-				version: result.modelVersion ?? config.version ?? config.provider,
-				webSearchEnabled: config.webSearch,
-				rawOutput: result.rawOutput,
-				webQueries: result.webQueries,
-				textContent,
-				brandMentioned,
-				competitorsMentioned,
-			};
+	type ProviderCall = (typeof calls)[number];
+	type ProviderAnswer = {
+		call: ProviderCall;
+		result: Awaited<ReturnType<ReturnType<typeof getProvider>["run"]>>;
+		textContent: string;
+		citations: Citation[];
+	};
+	type ProviderOutcome = { ok: true; answer: ProviderAnswer } | { ok: false; call: ProviderCall; error: string };
+
+	const providerOutcomes = await Promise.all(
+		calls.map(async (call): Promise<ProviderOutcome> => {
+			try {
+				const result = await getProvider(call.config.provider).run(call.config.model, promptValue, {
+					webSearch: call.config.webSearch,
+					version: call.config.version,
+					country,
+					recoverOnTimeout: options?.recoverOnTimeout,
+				});
+				const extracted = extractRun(result.rawOutput, call.config.provider);
+				const textContent = extracted.textContent ?? "";
+				const detectionText = `${textContent}\n${JSON.stringify(result.rawOutput)}`;
+				if (
+					call.config.provider === "brightdata" &&
+					/\b(?:sign in|log in|login prompt|captcha|access denied|unusual traffic)\b/iu.test(detectionText)
+				) {
+					throw new Error("Bright Data returned a login/block page — blocked");
+				}
+				return {
+					ok: true,
+					answer: { call, result, textContent, citations: extracted.citations },
+				};
+			} catch (error) {
+				return { ok: false, call, error: errorMessage(error) };
+			}
 		}),
 	);
+	const providerFailures = providerOutcomes.flatMap((outcome) => (outcome.ok ? [] : [outcome]));
+	if (!settleFailures && providerFailures.length > 0) throw new Error(providerFailures[0].error);
+
+	const answers = providerOutcomes.flatMap((outcome) => (outcome.ok ? [outcome.answer] : []));
+	type JudgeOutcome =
+		| { ok: true; answer: ProviderAnswer; value: PromptRunResult["runs"][number] }
+		| { ok: false; call: ProviderCall; error: string };
+	const judgeOutcomes = await Promise.all(
+		answers.map(async (answer): Promise<JudgeOutcome> => {
+			try {
+				const { brandMentioned, competitorsMentioned, assessments } = await judgeWithRetries(
+					answer.textContent,
+					mentionConfig,
+					promptValue,
+				);
+				return {
+					ok: true,
+					answer,
+					value: {
+						provider: answer.call.config.provider,
+						model: answer.call.config.model,
+						version: answer.result.modelVersion ?? answer.call.config.version ?? answer.call.config.provider,
+						webSearchEnabled: answer.call.config.webSearch,
+						rawOutput: answer.result.rawOutput,
+						webQueries: answer.result.webQueries,
+						textContent: answer.textContent,
+						citations: answer.citations,
+						brandMentioned,
+						competitorsMentioned,
+						brandSentiment: toReportSentiment(assessments?.brand?.sentiment),
+						competitorSentiments: Object.fromEntries(
+							Object.entries(assessments?.competitors ?? {}).map(([name, assessment]) => [
+								name,
+								toReportSentiment(assessment.sentiment),
+							]),
+						),
+					},
+				};
+			} catch (error) {
+				return { ok: false, call: answer.call, error: errorMessage(error) };
+			}
+		}),
+	);
+	const judgeFailures = judgeOutcomes.flatMap((outcome) => (outcome.ok ? [] : [outcome]));
+	if (!settleFailures && judgeFailures.length > 0) throw new Error(judgeFailures[0].error);
+
+	const runResults = judgeOutcomes.flatMap((outcome) => (outcome.ok ? [outcome.value] : []));
+	const failedRuns: ProviderRunFailure[] = [...providerFailures, ...judgeFailures].map((failure) => ({
+		prompt: promptValue,
+		platformId: failure.call.config.model,
+		provider: failure.call.config.provider,
+		model: failure.call.config.model,
+		runNumber: failure.call.runNumber,
+		error: failure.error,
+	}));
 
 	job.log(`Completed ${runResults.length} runs for prompt: "${promptValue}"`);
 
 	return {
 		promptValue,
 		runs: runResults,
+		...(failedRuns.length > 0 ? { failedRuns } : {}),
 	};
 }
 
@@ -304,12 +401,14 @@ export async function processReportJob(job: ReportJobContext) {
 			promptValue: string;
 			brandedPrompt: boolean;
 			runs: Array<{
+				provider: string;
 				model: string;
 				version: string;
 				webSearchEnabled: boolean;
 				rawOutput: any;
 				webQueries: string[];
 				textContent: string;
+				citations: Citation[];
 				brandMentioned: boolean;
 				competitorsMentioned: string[];
 			}>;

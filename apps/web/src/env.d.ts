@@ -74,6 +74,8 @@ declare global {
 			readonly AUTH0_CLIENT_SECRET?: string;
 			readonly ADMIN_AUTH0_SUB?: string;
 			readonly ADMIN_API_KEYS?: string;
+			readonly EXTERNAL_AUDIT_SERVICE_TOKENS?: string;
+			readonly EXTERNAL_AUDIT_PROMPT_CONCURRENCY?: string;
 			readonly DEFAULT_BRAND_DOMAINS?: string;
 			readonly CLOUD_SIGNUP_ALLOWLIST?: string;
 			readonly ENVIRONMENT?: string;

@@ -63,6 +63,8 @@ import { Route as ApiV1BrandsBrandIdRouteImport } from './routes/api/v1/brands/$
 import { Route as ApiV1CompetitorsIndexRouteImport } from './routes/api/v1/competitors/index'
 import { Route as ApiV1CompetitorsCompetitorIdRouteImport } from './routes/api/v1/competitors/$competitorId'
 import { Route as ApiV1DocsIndexRouteImport } from './routes/api/v1/docs/index'
+import { Route as ApiV1ExternalAuditsIndexRouteImport } from './routes/api/v1/external-audits/index'
+import { Route as ApiV1ExternalAuditsReferenceRouteImport } from './routes/api/v1/external-audits/$reference'
 import { Route as ApiV1OrganizationsIndexRouteImport } from './routes/api/v1/organizations/index'
 import { Route as ApiV1OrganizationsOrganizationIdRouteImport } from './routes/api/v1/organizations/$organizationId'
 import { Route as ApiV1PromptsIndexRouteImport } from './routes/api/v1/prompts/index'
@@ -394,6 +396,18 @@ const ApiV1DocsIndexRoute = ApiV1DocsIndexRouteImport.update({
   path: '/api/v1/docs/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiV1ExternalAuditsIndexRoute =
+  ApiV1ExternalAuditsIndexRouteImport.update({
+    id: '/api/v1/external-audits/',
+    path: '/api/v1/external-audits/',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiV1ExternalAuditsReferenceRoute =
+  ApiV1ExternalAuditsReferenceRouteImport.update({
+    id: '/api/v1/external-audits/$reference',
+    path: '/api/v1/external-audits/$reference',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiV1OrganizationsIndexRoute = ApiV1OrganizationsIndexRouteImport.update({
   id: '/api/v1/organizations/',
   path: '/api/v1/organizations/',
@@ -742,6 +756,7 @@ export interface FileRoutesByFullPath {
   '/reports/render/$reportId': typeof AuthedReportsRenderReportIdRoute
   '/api/v1/brands/$brandId': typeof ApiV1BrandsBrandIdRouteWithChildren
   '/api/v1/competitors/$competitorId': typeof ApiV1CompetitorsCompetitorIdRoute
+  '/api/v1/external-audits/$reference': typeof ApiV1ExternalAuditsReferenceRoute
   '/api/v1/organizations/$organizationId': typeof ApiV1OrganizationsOrganizationIdRouteWithChildren
   '/api/v1/prompts/$promptId': typeof ApiV1PromptsPromptIdRouteWithChildren
   '/api/v1/reports/$reportId': typeof ApiV1ReportsReportIdRoute
@@ -750,6 +765,7 @@ export interface FileRoutesByFullPath {
   '/api/v1/brands/': typeof ApiV1BrandsIndexRoute
   '/api/v1/competitors/': typeof ApiV1CompetitorsIndexRoute
   '/api/v1/docs/': typeof ApiV1DocsIndexRoute
+  '/api/v1/external-audits/': typeof ApiV1ExternalAuditsIndexRoute
   '/api/v1/organizations/': typeof ApiV1OrganizationsIndexRoute
   '/api/v1/prompts/': typeof ApiV1PromptsIndexRoute
   '/api/v1/reports/': typeof ApiV1ReportsIndexRoute
@@ -843,6 +859,7 @@ export interface FileRoutesByTo {
   '/reports/render/$reportId': typeof AuthedReportsRenderReportIdRoute
   '/api/v1/brands/$brandId': typeof ApiV1BrandsBrandIdRouteWithChildren
   '/api/v1/competitors/$competitorId': typeof ApiV1CompetitorsCompetitorIdRoute
+  '/api/v1/external-audits/$reference': typeof ApiV1ExternalAuditsReferenceRoute
   '/api/v1/organizations/$organizationId': typeof ApiV1OrganizationsOrganizationIdRouteWithChildren
   '/api/v1/prompts/$promptId': typeof ApiV1PromptsPromptIdRouteWithChildren
   '/api/v1/reports/$reportId': typeof ApiV1ReportsReportIdRoute
@@ -851,6 +868,7 @@ export interface FileRoutesByTo {
   '/api/v1/brands': typeof ApiV1BrandsIndexRoute
   '/api/v1/competitors': typeof ApiV1CompetitorsIndexRoute
   '/api/v1/docs': typeof ApiV1DocsIndexRoute
+  '/api/v1/external-audits': typeof ApiV1ExternalAuditsIndexRoute
   '/api/v1/organizations': typeof ApiV1OrganizationsIndexRoute
   '/api/v1/prompts': typeof ApiV1PromptsIndexRoute
   '/api/v1/reports': typeof ApiV1ReportsIndexRoute
@@ -949,6 +967,7 @@ export interface FileRoutesById {
   '/_authed/reports/render/$reportId': typeof AuthedReportsRenderReportIdRoute
   '/api/v1/brands/$brandId': typeof ApiV1BrandsBrandIdRouteWithChildren
   '/api/v1/competitors/$competitorId': typeof ApiV1CompetitorsCompetitorIdRoute
+  '/api/v1/external-audits/$reference': typeof ApiV1ExternalAuditsReferenceRoute
   '/api/v1/organizations/$organizationId': typeof ApiV1OrganizationsOrganizationIdRouteWithChildren
   '/api/v1/prompts/$promptId': typeof ApiV1PromptsPromptIdRouteWithChildren
   '/api/v1/reports/$reportId': typeof ApiV1ReportsReportIdRoute
@@ -957,6 +976,7 @@ export interface FileRoutesById {
   '/api/v1/brands/': typeof ApiV1BrandsIndexRoute
   '/api/v1/competitors/': typeof ApiV1CompetitorsIndexRoute
   '/api/v1/docs/': typeof ApiV1DocsIndexRoute
+  '/api/v1/external-audits/': typeof ApiV1ExternalAuditsIndexRoute
   '/api/v1/organizations/': typeof ApiV1OrganizationsIndexRoute
   '/api/v1/prompts/': typeof ApiV1PromptsIndexRoute
   '/api/v1/reports/': typeof ApiV1ReportsIndexRoute
@@ -1057,6 +1077,7 @@ export interface FileRouteTypes {
     | '/reports/render/$reportId'
     | '/api/v1/brands/$brandId'
     | '/api/v1/competitors/$competitorId'
+    | '/api/v1/external-audits/$reference'
     | '/api/v1/organizations/$organizationId'
     | '/api/v1/prompts/$promptId'
     | '/api/v1/reports/$reportId'
@@ -1065,6 +1086,7 @@ export interface FileRouteTypes {
     | '/api/v1/brands/'
     | '/api/v1/competitors/'
     | '/api/v1/docs/'
+    | '/api/v1/external-audits/'
     | '/api/v1/organizations/'
     | '/api/v1/prompts/'
     | '/api/v1/reports/'
@@ -1158,6 +1180,7 @@ export interface FileRouteTypes {
     | '/reports/render/$reportId'
     | '/api/v1/brands/$brandId'
     | '/api/v1/competitors/$competitorId'
+    | '/api/v1/external-audits/$reference'
     | '/api/v1/organizations/$organizationId'
     | '/api/v1/prompts/$promptId'
     | '/api/v1/reports/$reportId'
@@ -1166,6 +1189,7 @@ export interface FileRouteTypes {
     | '/api/v1/brands'
     | '/api/v1/competitors'
     | '/api/v1/docs'
+    | '/api/v1/external-audits'
     | '/api/v1/organizations'
     | '/api/v1/prompts'
     | '/api/v1/reports'
@@ -1263,6 +1287,7 @@ export interface FileRouteTypes {
     | '/_authed/reports/render/$reportId'
     | '/api/v1/brands/$brandId'
     | '/api/v1/competitors/$competitorId'
+    | '/api/v1/external-audits/$reference'
     | '/api/v1/organizations/$organizationId'
     | '/api/v1/prompts/$promptId'
     | '/api/v1/reports/$reportId'
@@ -1271,6 +1296,7 @@ export interface FileRouteTypes {
     | '/api/v1/brands/'
     | '/api/v1/competitors/'
     | '/api/v1/docs/'
+    | '/api/v1/external-audits/'
     | '/api/v1/organizations/'
     | '/api/v1/prompts/'
     | '/api/v1/reports/'
@@ -1348,6 +1374,7 @@ export interface RootRouteChildren {
   ApiSiteIconIndexRoute: typeof ApiSiteIconIndexRoute
   ApiV1BrandsBrandIdRoute: typeof ApiV1BrandsBrandIdRouteWithChildren
   ApiV1CompetitorsCompetitorIdRoute: typeof ApiV1CompetitorsCompetitorIdRoute
+  ApiV1ExternalAuditsReferenceRoute: typeof ApiV1ExternalAuditsReferenceRoute
   ApiV1OrganizationsOrganizationIdRoute: typeof ApiV1OrganizationsOrganizationIdRouteWithChildren
   ApiV1PromptsPromptIdRoute: typeof ApiV1PromptsPromptIdRouteWithChildren
   ApiV1ReportsReportIdRoute: typeof ApiV1ReportsReportIdRoute
@@ -1356,6 +1383,7 @@ export interface RootRouteChildren {
   ApiV1BrandsIndexRoute: typeof ApiV1BrandsIndexRoute
   ApiV1CompetitorsIndexRoute: typeof ApiV1CompetitorsIndexRoute
   ApiV1DocsIndexRoute: typeof ApiV1DocsIndexRoute
+  ApiV1ExternalAuditsIndexRoute: typeof ApiV1ExternalAuditsIndexRoute
   ApiV1OrganizationsIndexRoute: typeof ApiV1OrganizationsIndexRoute
   ApiV1PromptsIndexRoute: typeof ApiV1PromptsIndexRoute
   ApiV1ReportsIndexRoute: typeof ApiV1ReportsIndexRoute
@@ -1740,6 +1768,20 @@ declare module '@tanstack/react-router' {
       path: '/api/v1/docs'
       fullPath: '/api/v1/docs/'
       preLoaderRoute: typeof ApiV1DocsIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/v1/external-audits/': {
+      id: '/api/v1/external-audits/'
+      path: '/api/v1/external-audits'
+      fullPath: '/api/v1/external-audits/'
+      preLoaderRoute: typeof ApiV1ExternalAuditsIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/v1/external-audits/$reference': {
+      id: '/api/v1/external-audits/$reference'
+      path: '/api/v1/external-audits/$reference'
+      fullPath: '/api/v1/external-audits/$reference'
+      preLoaderRoute: typeof ApiV1ExternalAuditsReferenceRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/v1/organizations/': {
@@ -2399,6 +2441,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiSiteIconIndexRoute: ApiSiteIconIndexRoute,
   ApiV1BrandsBrandIdRoute: ApiV1BrandsBrandIdRouteWithChildren,
   ApiV1CompetitorsCompetitorIdRoute: ApiV1CompetitorsCompetitorIdRoute,
+  ApiV1ExternalAuditsReferenceRoute: ApiV1ExternalAuditsReferenceRoute,
   ApiV1OrganizationsOrganizationIdRoute:
     ApiV1OrganizationsOrganizationIdRouteWithChildren,
   ApiV1PromptsPromptIdRoute: ApiV1PromptsPromptIdRouteWithChildren,
@@ -2408,6 +2451,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiV1BrandsIndexRoute: ApiV1BrandsIndexRoute,
   ApiV1CompetitorsIndexRoute: ApiV1CompetitorsIndexRoute,
   ApiV1DocsIndexRoute: ApiV1DocsIndexRoute,
+  ApiV1ExternalAuditsIndexRoute: ApiV1ExternalAuditsIndexRoute,
   ApiV1OrganizationsIndexRoute: ApiV1OrganizationsIndexRoute,
   ApiV1PromptsIndexRoute: ApiV1PromptsIndexRoute,
   ApiV1ReportsIndexRoute: ApiV1ReportsIndexRoute,

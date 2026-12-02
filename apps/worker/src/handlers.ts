@@ -1,10 +1,12 @@
 import * as Sentry from "@sentry/node";
 import { getDeploymentFeatures } from "@workspace/deployment";
+import { EXTERNAL_AUDIT_QUEUE, type ExternalAuditJobData } from "@workspace/lib/external-audits";
 import type { OnboardingSuggestion } from "@workspace/lib/onboarding";
 import { REFRESH_ROLLUPS_QUEUE, ROLLUP_CATCH_UP_QUEUE } from "@workspace/lib/rollups/constants";
 import type { Job, PgBoss } from "pg-boss";
 import { type AnalyzeBrandData, analyzeBrandJob } from "./jobs/analyze-brand";
 import { DERIVE_RUNS_QUEUE, type DeriveRunsData, deriveRunsJob } from "./jobs/derive-runs";
+import { externalAuditJob } from "./jobs/external-audit";
 import { type GenerateReportData, generateReportJob } from "./jobs/generate-report";
 import { type ProcessPromptData, processPromptJob } from "./jobs/process-prompt";
 import { type RefreshRollupsData, refreshRollupsJob } from "./jobs/refresh-rollups";
@@ -58,6 +60,13 @@ export async function registerHandlers(boss: PgBoss): Promise<void> {
 		);
 		console.log("Registered handler: generate-report");
 	}
+
+	await boss.work<ExternalAuditJobData>(
+		EXTERNAL_AUDIT_QUEUE,
+		{ batchSize: 1, localConcurrency: 1 },
+		withSentry(EXTERNAL_AUDIT_QUEUE, externalAuditJob),
+	);
+	console.log(`Registered handler: ${EXTERNAL_AUDIT_QUEUE}`);
 
 	// batchSize: 1 keeps the returned suggestion mapped 1:1 to a single job's
 	// output, which the web app reads back via getJobById.

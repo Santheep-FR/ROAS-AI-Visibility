@@ -35,7 +35,7 @@ export default defineConfig({
 		tailwindcss(),
 		tanstackStart(),
 		nitro({
-			traceDeps: ["@takumi-rs/core"],
+			traceDeps: ["@takumi-rs/core", "pg"],
 			exportConditions: ["import"],
 			sourcemap: true,
 			alias: {

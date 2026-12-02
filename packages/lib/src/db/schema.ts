@@ -20,6 +20,12 @@ import {
 	uniqueIndex,
 	uuid,
 } from "drizzle-orm/pg-core";
+import type {
+	ExternalAuditCompetitor,
+	ExternalAuditResult,
+	ExternalAuditRun,
+	ExternalAuditStatus,
+} from "../external-audits";
 import type { RunMentionAssessments } from "../mentions";
 // `organization` is referenced by the brands FK below; the re-export makes it
 // (and the rest of the auth schema) visible to `import * as schema` consumers.
@@ -242,6 +248,76 @@ export const reports = pgTable(
 	},
 	(table) => ({
 		createdAtIdx: index("reports_created_at_idx").on(table.createdAt),
+	}),
+).enableRLS();
+
+export const externalAudits = pgTable(
+	"external_audits",
+	{
+		id: uuid("id").defaultRandom().primaryKey().notNull(),
+		externalRef: text("external_ref").notNull(),
+		idempotencyKey: text("idempotency_key").notNull(),
+		configHash: text("config_hash").notNull(),
+		paymentEventRef: text("payment_event_ref").notNull(),
+		customerEmail: text("customer_email").notNull(),
+		brandName: text("brand_name").notNull(),
+		brandWebsite: text("brand_website").notNull(),
+		targetCountry: text("target_country").notNull(),
+		competitors: jsonb("competitors").$type<ExternalAuditCompetitor[]>().notNull().default([]),
+		prompts: jsonb("prompts").$type<string[]>().notNull().default([]),
+		platforms: jsonb("platforms").$type<string[]>().notNull().default([]),
+		runsPerPrompt: integer("runs_per_prompt").notNull().default(1),
+		status: text("status").$type<ExternalAuditStatus>().notNull().default("pending"),
+		progress: integer("progress").notNull().default(0),
+		resultJson: jsonb("result_json").$type<ExternalAuditResult>(),
+		errorMessage: text("error_message"),
+		createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+		updatedAt: timestamp("updated_at", { withTimezone: true })
+			.defaultNow()
+			.$onUpdate(() => new Date())
+			.notNull(),
+		completedAt: timestamp("completed_at", { withTimezone: true }),
+	},
+	(table) => ({
+		externalRefIdx: uniqueIndex("external_audits_external_ref_idx").on(table.externalRef),
+		idempotencyKeyIdx: uniqueIndex("external_audits_idempotency_key_idx").on(table.idempotencyKey),
+		paymentEventRefIdx: uniqueIndex("external_audits_payment_event_ref_idx").on(table.paymentEventRef),
+		createdAtIdx: index("external_audits_created_at_idx").on(table.createdAt),
+	}),
+).enableRLS();
+
+// One row per collected response, written as soon as it settles so a restart
+// resumes from the paid runs instead of paying for them again. The identity is
+// (reference, prompt, platform, run number): re-running an audit updates the
+// same row rather than adding a second result.
+export const externalAuditRuns = pgTable(
+	"external_audit_runs",
+	{
+		id: uuid("id").defaultRandom().primaryKey().notNull(),
+		reference: text("reference")
+			.notNull()
+			.references(() => externalAudits.externalRef, { onDelete: "cascade" }),
+		prompt: text("prompt").notNull(),
+		platformId: text("platform_id").notNull(),
+		runNumber: integer("run_number").notNull(),
+		status: text("status").$type<"succeeded" | "failed">().notNull(),
+		runJson: jsonb("run_json").$type<ExternalAuditRun>(),
+		error: text("error"),
+		failureKind: text("failure_kind").$type<"timeout" | "rate_limit" | "invalid" | "permanent">(),
+		attempts: integer("attempts").notNull().default(1),
+		createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+		updatedAt: timestamp("updated_at", { withTimezone: true })
+			.defaultNow()
+			.$onUpdate(() => new Date())
+			.notNull(),
+	},
+	(table) => ({
+		identityIdx: uniqueIndex("external_audit_runs_identity_idx").on(
+			table.reference,
+			table.prompt,
+			table.platformId,
+			table.runNumber,
+		),
 	}),
 ).enableRLS();
 

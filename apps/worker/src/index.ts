@@ -3,6 +3,7 @@ import { assertRequiredEnv } from "@workspace/config/env";
 import { parseScrapeTargets } from "@workspace/config/scrape-targets";
 import { getDeploymentFeatures } from "@workspace/deployment";
 import { db } from "@workspace/lib/db/db";
+import { EXTERNAL_AUDIT_QUEUE } from "@workspace/lib/external-audits";
 import { getProvider, validateScrapeTargets } from "@workspace/lib/providers";
 import { REFRESH_ROLLUPS_QUEUE, ROLLUP_CATCH_UP_QUEUE } from "@workspace/lib/rollups/constants";
 import { startCredentialRefresh } from "@workspace/lib/secrets";
@@ -73,6 +74,14 @@ async function main() {
 			expireInSeconds: 60 * 60, // 1 hour timeout for reports
 		});
 	}
+	await boss.createQueue(EXTERNAL_AUDIT_QUEUE, {
+		// A crash mid-audit resumes from the settled responses instead of leaving
+		// the audit unfinished, which one retry is enough to cover. The expiry
+		// leaves room for one bounded repair wave after the slowest snapshot.
+		retryLimit: 1,
+		retryDelay: 60,
+		expireInSeconds: 60 * 45,
+	});
 	await boss.createQueue("analyze-brand", {
 		retryLimit: 1,
 		retryDelay: 10,
