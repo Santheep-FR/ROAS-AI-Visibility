@@ -1,0 +1,12 @@
+{
+	"name": "@workspace/audit-contract",
+	"version": "0.0.0",
+	"private": true,
+	"type": "module",
+	"exports": {
+		"./external-audits": "./src/external-audits.ts"
+	},
+	"dependencies": {
+		"zod": "catalog:"
+	}
+}

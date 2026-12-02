@@ -24,7 +24,7 @@ catalog:
   better-auth: "^1.7.12"
   drizzle-orm: "^0.45.4"
   lucide-react: "^1.61.0"
-  nitro: "npm:nitro-nightly@3.0.1-20260223-102354-c0b46421"
+  nitro: "npm:nitro-nightly@3.0.1-20261007-230227-3ad7d6ed"
   pg: "^8.23.1"
   pg-boss: "^12.38.0"
   png-to-ico: "^3.0.2"
