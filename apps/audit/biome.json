@@ -1,0 +1,9 @@
+{
+	"$schema": "https://biomejs.dev/schemas/2.6.3/schema.json",
+	"root": false,
+	"extends": ["../../biome.json"],
+	"files": {
+		"includes": ["**/*", "!.output", "!src/routeTree.gen.ts", "!src/server/db/migrations"],
+		"ignoreUnknown": true
+	}
+}

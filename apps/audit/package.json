@@ -1,0 +1,47 @@
+{
+	"name": "@workspace/audit",
+	"version": "0.1.0",
+	"private": true,
+	"license": "MIT",
+	"type": "module",
+	"scripts": {
+		"dev": "vite dev --port 3002",
+		"build": "vite build",
+		"start": "node .output/server/index.mjs",
+		"check-types": "tsc --noEmit",
+		"test": "vitest run --project=unit",
+		"test:integration": "vitest run --project=integration",
+		"worker": "tsx src/server/worker.ts",
+		"db:generate": "drizzle-kit generate --config drizzle.config.ts",
+		"db:migrate": "tsx src/server/db/migrate.ts"
+	},
+	"dependencies": {
+		"@tailwindcss/vite": "catalog:",
+		"@tanstack/react-router": "catalog:",
+		"@tanstack/react-start": "catalog:",
+		"@workspace/audit-contract": "workspace:*",
+		"drizzle-orm": "catalog:",
+		"nitro": "catalog:",
+		"pdfkit": "^0.21.0",
+		"pg": "catalog:",
+		"react": "catalog:",
+		"react-dom": "catalog:",
+		"stripe": "catalog:",
+		"tailwindcss": "catalog:",
+		"tslib": "catalog:",
+		"zod": "catalog:"
+	},
+	"devDependencies": {
+		"@types/node": "catalog:",
+		"@types/pdfkit": "^0.17.7",
+		"@types/pg": "catalog:",
+		"@types/react": "catalog:",
+		"@types/react-dom": "catalog:",
+		"@vitejs/plugin-react": "catalog:",
+		"drizzle-kit": "^0.31.11",
+		"tsx": "catalog:",
+		"typescript": "catalog:",
+		"vite": "catalog:",
+		"vitest": "catalog:"
+	}
+}

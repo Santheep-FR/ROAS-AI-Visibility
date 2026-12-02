@@ -1,0 +1,2 @@
+ALTER TABLE "audit_provider_citations" DROP CONSTRAINT "audit_provider_citations_positive_position";--> statement-breakpoint
+ALTER TABLE "audit_provider_citations" ALTER COLUMN "position" DROP NOT NULL;
