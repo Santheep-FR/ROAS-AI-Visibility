@@ -44,6 +44,7 @@ storybook-static/
 
 # env files (can opt-in for committing if needed)
 .env*
+!.env.audit.example
 
 # playwright
 playwright-report/
@@ -95,5 +96,12 @@ apps/www/public/.well-known/agent-skills/
 # The model the worker loaded before it judged with Jev; old checkouts may still have it.
 apps/worker/mention-judge
 
-# Generated agent knowledge graph — local artifact, see docs/ai-context/graphify.md
+# Generated agent knowledge graph - local artifact, see docs/ai-context/graphify.md
 graphify-out/
+
+# Local database dumps and recovery artifacts
+backups/
+recovery.sql
+
+# Local release archives
+apps.zip

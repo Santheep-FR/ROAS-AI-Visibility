@@ -1,6 +1,6 @@
 # Graphify
 
-`graphify-out/` is a local, uncommitted artifact (now in `.gitignore`). It holds 10,146 nodes and 28,174 edges over 1,334 files. Never rebuild, re-extract, recluster, regenerate, or export the graph without an explicit user request.
+`graphify-out/` is a local, uncommitted artifact (now in `.gitignore`). It holds 12,677 nodes and 34,861 edges over 1,460 files after the release-source incremental update. Never rebuild, re-extract, recluster, regenerate, or export the graph without an explicit user request.
 
 ## Consult it when
 
